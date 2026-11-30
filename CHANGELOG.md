@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.31.33 (2026-11-30)
+
+### Fixed
+
+- Dashboard: the keyboard focus no longer falls to the page while it boots or polls. Applying the card layout (twice at
+  boot) moved every card even when already in place, which blurs a focused fold's summary; it now moves only misplaced
+  cards. A poll's re-render puts the focus back on the rebuilt fold, and a fold opened just before a render no longer comes
+  back closed (its toggle event had not fired yet). This was the flaky `test_escape_closes_an_open_disclosure_and_returns_focus`
+  (failed in 11 of 30 loaded runs); four browser tests pin each race.
+
 ## 0.31.32 (2026-11-25)
 
 ### Added

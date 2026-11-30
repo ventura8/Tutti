@@ -28,6 +28,7 @@ function loadUi() {
 // A <details> with `keep: key` opens as the owner left it (its `open` prop is only the default) and remembers each toggle.
 // The toggle event of the render's own opening is not the owner's choice: only a change from what is kept is recorded.
 function keepOpen(node, key, byDefault) {
+    node.dataset.keep = key;   // the fold's identity across renders: focusAfterRender finds the new copy by it
     node.open = tuttiKept.isOpen(ui, key, byDefault);
     node.addEventListener('toggle', () => {
         if (node.open === tuttiKept.isOpen(ui, key, byDefault)) return;
@@ -1466,9 +1467,41 @@ function renderAttention(s) {
 
 // ---- the loop
 
+// A render replaces the cards' nodes: a keyboard user's focus on a fold's summary would fall to <body> on every poll
+// (and Esc, Enter or Tab would then act on the page, not the fold). The fold is found again by its identity.
+const FOLD_IDS = ['keep', 'id', 'taskDetail'];
+
+function focusedFold() {
+    const at = document.activeElement;
+    const fold = at?.matches?.('details > summary') ? at.parentElement : null;
+    const key = fold && FOLD_IDS.find((k) => fold.dataset[k]);
+    return key ? { key, value: fold.dataset[key], node: at } : null;
+}
+
+function focusAfterRender(was) {
+    if (!was || was.node.isConnected) return;
+    const attr = `data-${was.key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+    const fold = [...document.querySelectorAll(`details[${attr}]`)].find((d) => d.dataset[was.key] === was.value);
+    fold?.querySelector(':scope > summary')?.focus({ preventScroll: true });
+}
+
+// The browser fires a fold's toggle event a task after it opens or closes: a render landing in between rebuilt the fold
+// from the state before the key press (an Enter-opened fold came back closed). Only the focused fold is settled: one the
+// page opens or closes itself (openJob) changes the kept state first, and a stale node must not undo that.
+function settleFocusedToggle() {
+    const fold = document.activeElement?.closest?.('details[data-keep], details[data-id], details[data-task-detail]');
+    fold?.dispatchEvent(new Event('toggle'));
+}
+
 function render() {
     const s = ui.last;
     if (!s) return;
+    settleFocusedToggle();
+    const was = focusedFold();
+    try { renderAll(s); } finally { focusAfterRender(was); }
+}
+
+function renderAll(s) {
     document.body.classList.remove('is-loading');   // the first state is in: the skeleton cards give way
     document.body.removeAttribute('aria-busy');
     saveUi();   // the filters, the project, Show more and the open jobs, as this render shows them

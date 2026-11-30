@@ -572,6 +572,11 @@ class RshTest(unittest.TestCase):
         args = ['-o', 'ProxyCommand=evil', '-p', '22', '-l', 'u', '-x', 'pc.example', 'true']
         self.assertEqual(remote.rsh_ssh_opts(args), ())
 
+    def test_rsh_drops_kept_options_with_smuggled_values(self):
+        for value in ('ConnectTimeout=5 ProxyCommand=evil', 'BatchMode=yes\nLocalCommand=x', 'ConnectTimeout=5;id', 'BatchMode=maybe',
+                      'ServerAliveInterval=$(id)', 'ConnectTimeout = 5', ' BatchMode=yes'):
+            self.assertEqual(remote.rsh_ssh_opts(['-o', value, 'pc.example', 'true']), (), value)
+
     def test_the_script_travels_base64_encoded_to_wsl(self):
         cmd = remote.argv(self.M, remote.rsh_command(self.M, ['echo a; echo "b c"']))
         packed = cmd[-1].split()[-1]

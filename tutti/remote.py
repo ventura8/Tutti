@@ -301,7 +301,9 @@ def rsh_main(machine, args):
 
 # The ssh options a caller's `-o` may carry through `tutti rsh` to the hop to the machine: how long to wait and whether
 # to prompt (e2e splitters pass BatchMode and ConnectTimeout so an unreachable machine fails in seconds). Others are dropped.
-RSH_KEPT_OPTIONS = ('batchmode', 'connecttimeout', 'serveraliveinterval', 'serveralivecountmax')
+# Each kept value must match its whole pattern: a value with spaces, a second keyword or shell characters is dropped, so
+# `-o 'ConnectTimeout=5 ProxyCommand=x'` cannot smuggle another option into ssh's config parser.
+RSH_KEPT_OPTIONS = re.compile(r'(batchmode=(yes|no)|connecttimeout=\d{1,4}|serveraliveinterval=\d{1,4}|serveralivecountmax=\d{1,3})', re.I)
 
 
 def rsh_ssh_opts(args):
@@ -310,7 +312,7 @@ def rsh_ssh_opts(args):
     while args and args[0].startswith('-'):
         flag = args.pop(0)
         value = args.pop(0) if flag in ('-o', '-p', '-l') and args else ''
-        if flag == '-o' and value.split('=', 1)[0].strip().lower() in RSH_KEPT_OPTIONS:
+        if flag == '-o' and RSH_KEPT_OPTIONS.fullmatch(value):
             kept += ['-o', value]
     return tuple(kept)
 

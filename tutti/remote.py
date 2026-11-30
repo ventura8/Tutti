@@ -296,7 +296,25 @@ def rsh_main(machine, args):
     if not command:
         sys.stderr.write(f'tutti: rsh: name the command to run on {machine["name"]}, e.g. tutti rsh {machine["name"]} \'uname -a\'\n')
         return 2
-    return subprocess.run(argv(machine, command)).returncode
+    return subprocess.run(argv(machine, command, rsh_ssh_opts(args))).returncode
+
+
+# The ssh options a caller's `-o` may carry through `tutti rsh` to the hop to the machine: how long to wait and whether
+# to prompt (e2e splitters pass BatchMode and ConnectTimeout so an unreachable machine fails in seconds). Others are dropped.
+# Each kept value must match its whole pattern: a value with spaces, a second keyword or shell characters is dropped, so
+# `-o 'ConnectTimeout=5 ProxyCommand=x'` cannot smuggle another option into ssh's config parser.
+RSH_KEPT_OPTIONS = re.compile(r'(batchmode=(yes|no)|connecttimeout=\d{1,4}|serveraliveinterval=\d{1,4}|serveralivecountmax=\d{1,3})', re.I)
+
+
+def rsh_ssh_opts(args):
+    """The kept `-o Name=value` options among the leading ssh options of a `tutti rsh` call, as ssh argv words."""
+    args, kept = list(args), []
+    while args and args[0].startswith('-'):
+        flag = args.pop(0)
+        value = args.pop(0) if flag in ('-o', '-p', '-l') and args else ''
+        if flag == '-o' and RSH_KEPT_OPTIONS.fullmatch(value):
+            kept += ['-o', value]
+    return tuple(kept)
 
 
 def rsh_command(machine, args):

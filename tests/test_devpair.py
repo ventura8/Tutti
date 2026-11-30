@@ -564,6 +564,14 @@ class RshTest(unittest.TestCase):
         self.assertEqual(remote.rsh_command(self.M, ['pc.example', 'rsync', '--server', '.']), 'rsync --server .')
         self.assertEqual(remote.rsh_command(self.M, ['pc', 'status']), 'pc status')   # a command named like the machine
 
+    def test_rsh_keeps_timeouts_and_batch_mode(self):
+        args = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=30', 'pc.example', 'true']
+        self.assertEqual(remote.rsh_ssh_opts(args), ('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'ServerAliveInterval=30'))
+
+    def test_rsh_drops_other_ssh_options(self):
+        args = ['-o', 'ProxyCommand=evil', '-p', '22', '-l', 'u', '-x', 'pc.example', 'true']
+        self.assertEqual(remote.rsh_ssh_opts(args), ())
+
     def test_the_script_travels_base64_encoded_to_wsl(self):
         cmd = remote.argv(self.M, remote.rsh_command(self.M, ['echo a; echo "b c"']))
         packed = cmd[-1].split()[-1]

@@ -53,13 +53,25 @@ function layoutItems() {
     return [...grid.querySelectorAll(':scope > [data-layout-id]')];
 }
 
+function layoutNextItem(el) {
+    let n = el.nextElementSibling;
+    while (n && !n.matches('[data-layout-id]')) n = n.nextElementSibling;
+    return n;
+}
+
 function layoutApply() {
     const grid = document.getElementById('dashboard-grid') || document.querySelector('#dashboard-view .grid');
     if (!grid) return;
-    const byId = Object.fromEntries(layoutItems().map((el) => [el.dataset.layoutId, el]));
-    for (const id of LAYOUT.order) {
-        const el = byId[id];
-        if (el) grid.appendChild(el);
+    const items = layoutItems();
+    const byId = Object.fromEntries(items.map((el) => [el.dataset.layoutId, el]));
+    // Move only the cards out of place: moving a node blurs whatever is focused inside it, and this runs twice as the page
+    // boots (the saved layout, then the fallback tick), so a keyboard user's focus fell to <body> under their key presses.
+    const ordered = LAYOUT.order.map((id) => byId[id]).filter(Boolean);
+    const wanted = [...items.filter((el) => !ordered.includes(el)), ...ordered];   // as appending did: unlisted cards first
+    let ref = items[0] || null;
+    for (const el of wanted) {
+        if (el === ref) ref = layoutNextItem(el);
+        else grid.insertBefore(el, ref);
     }
     for (const el of layoutItems()) {
         const id = el.dataset.layoutId;

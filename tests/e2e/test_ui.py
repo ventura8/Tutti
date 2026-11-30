@@ -291,6 +291,47 @@ class Accessibility(unittest.TestCase):
             self.assertTrue(s.evaluate('(x) => document.activeElement === x'), 'focus did not return to the summary')
         ctx.close()
 
+    def test_a_render_keeps_focus_on_an_open_disclosure(self):
+        # a poll re-renders the cards with new nodes: the focus stays on the fold's new summary, so Esc still closes it
+        # (it fell to <body> and the Esc test above failed whenever a poll landed between its key presses)
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        s = page.locator('details > summary:visible').first
+        s.focus()
+        # opened and re-rendered in one task, before the browser fires the opening's toggle event: the race CI hit
+        s.evaluate('(x) => { x.parentElement.open = true; render(); }')
+        self.assertTrue(page.evaluate("document.activeElement.matches('details[open] > summary')"), 'a render dropped the focus')
+        page.keyboard.press('Escape')
+        self.assertTrue(page.evaluate("document.activeElement.matches('details:not([open]) > summary')"), 'Esc after a render')
+        ctx.close()
+
+    def test_a_render_leaves_focus_alone_off_a_disclosure(self):
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        page.focus('#refresh')
+        page.evaluate('render()')
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'refresh')
+        ctx.close()
+
+    def test_applying_the_card_layout_keeps_the_focus(self):
+        # the layout is applied twice as the page boots: moving every card blurred the focused summary (the CI flake's cause)
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        s = page.locator('details > summary:visible').first
+        s.focus()
+        page.evaluate('layoutApply()')
+        self.assertTrue(s.evaluate('(x) => document.activeElement === x'), 'applying the same layout moved the focused card')
+        ctx.close()
+
+    def test_a_changed_card_layout_still_reorders_the_cards(self):
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        got = page.evaluate("""() => { LAYOUT.order = [...LAYOUT.order].reverse(); layoutApply();
+            const ids = layoutItems().map((e) => e.dataset.layoutId);
+            return [ids, LAYOUT.order.filter((id) => ids.includes(id))]; }""")
+        self.assertEqual(got[0][-len(got[1]):], got[1])
+        ctx.close()
+
     def test_reduced_motion_is_respected(self):
         ctx = new_context(ADMIN, motion='reduce')
         page = open_view(ctx)

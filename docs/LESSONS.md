@@ -1,5 +1,11 @@
 # Lessons
 
+- **Moving or replacing a focused node blurs it** (2026-11-30): the dashboard's card layout re-appended every card at boot
+  and the polls rebuild the cards, so a keyboard user's focus fell to `<body>`; a `<details>` opened in the same task as a
+  render came back closed because `toggle` fires a task later. The Esc browser test failed once in CI and 11 of 30 times
+  on a loaded laptop. Fix: move only misplaced cards, settle pending toggles, refocus the rebuilt fold by its identity.
+  Debug such flakes with a MutationObserver and a focusout log in the page, under CPU load.
+
 - **Slots share CPUs, tools do not know it** (2026-11-25): two `tutti test` runs on a 28-CPU machine each sized Playwright and
   Vitest from all 28 visible CPUs (14 workers each); with emulators alongside, triggers ran minutes late and specs failed. A
   slot divides memory by container cap but CPUs only by luck: hand every run `TUTTI_SLOT_CPUS` and the tools' worker

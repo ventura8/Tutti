@@ -305,6 +305,17 @@ class Accessibility(unittest.TestCase):
         self.assertTrue(page.evaluate("document.activeElement.matches('details:not([open]) > summary')"), 'Esc after a render')
         ctx.close()
 
+    def test_a_render_keeps_a_fold_the_page_opened_itself(self):
+        # openJob and the like change the kept state, then render: a stale closed node must not undo that
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        page.focus('#refresh')
+        got = page.evaluate("""() => { const key = document.querySelector('details[data-keep]:not([open])').dataset.keep;
+            tuttiKept.toggled(ui, key, true); render();
+            return [...document.querySelectorAll('details[data-keep]')].find((d) => d.dataset.keep === key).open; }""")
+        self.assertTrue(got, 'a render closed a fold the page had just opened')
+        ctx.close()
+
     def test_a_render_leaves_focus_alone_off_a_disclosure(self):
         ctx = new_context(ADMIN)
         page = open_view(ctx, '#dashboard')

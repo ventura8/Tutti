@@ -1486,17 +1486,17 @@ function focusAfterRender(was) {
 }
 
 // The browser fires a fold's toggle event a task after it opens or closes: a render landing in between rebuilt the fold
-// from the state before the click (an Enter-opened fold came back closed). Its handlers are idempotent: run them now.
-function settleToggles() {
-    for (const d of document.querySelectorAll('details[data-keep], details[data-id], details[data-task-detail]')) {
-        d.dispatchEvent(new Event('toggle'));
-    }
+// from the state before the key press (an Enter-opened fold came back closed). Only the focused fold is settled: one the
+// page opens or closes itself (openJob) changes the kept state first, and a stale node must not undo that.
+function settleFocusedToggle() {
+    const fold = document.activeElement?.closest?.('details[data-keep], details[data-id], details[data-task-detail]');
+    fold?.dispatchEvent(new Event('toggle'));
 }
 
 function render() {
     const s = ui.last;
     if (!s) return;
-    settleToggles();
+    settleFocusedToggle();
     const was = focusedFold();
     try { renderAll(s); } finally { focusAfterRender(was); }
 }

@@ -18,7 +18,7 @@ import os
 import secrets
 import time
 
-from . import config, durable, routing
+from . import config, controls, durable, routing
 
 try:
     import fcntl
@@ -65,15 +65,46 @@ def verdict(machine, probe, leases, who, now, now_dt=None, leased=False):
     return ''
 
 
-def pick(machines, names, probe_fn, leases, who, now, now_dt=None, leased=lambda n: False):
-    """(the first named machine that may run, its notes) or raises Refused with each machine's reason, in order."""
+def cooled(machine, probe):
+    """True when a fresh reading is under the machine's resume threshold (heat.cap_c, else heat.stop_c)."""
+    heat = machine.get('heat') or {}
+    limit = heat.get('cap_c', heat.get('stop_c'))
+    t, _ = probe.hottest() if probe.reachable else (None, '')
+    return limit is not None and t is not None and t < limit
+
+
+def judge(m, name, probe_fn, reprobe_fn, leases, who, now, now_dt, leased):
+    """Why `m` may not run ('' when it may). An owner's pause is never probed. A heat pause is: a machine that has cooled
+    runs again without waiting for the dashboard to lift it. A heat refusal from a reading older than routing.HEAT_TTL_S is
+    read again first, so a stale value does not block runs."""
+    if m.get('paused') and not controls.heat_pause(m['paused']):
+        return routing.owner_unfit(m)
+    if not m.get('paused') and routing.owner_unfit(m):
+        return routing.owner_unfit(m)
+    p = probe_fn(name)
+    if m.get('paused'):
+        if routing.stale_reading(p, now):
+            p = reprobe_fn(name)
+        if not cooled(m, p):
+            return routing.owner_unfit(m)
+        m = {k: v for k, v in m.items() if k != 'paused'}
+    why = verdict(m, p, leases, who, now, now_dt, leased)
+    if why and routing.heat_refusal(why) and routing.stale_reading(p, now):
+        why = verdict(m, reprobe_fn(name), leases, who, now, now_dt, leased)
+    return why
+
+
+def pick(machines, names, probe_fn, leases, who, now, now_dt=None, leased=lambda n: False, reprobe_fn=None):
+    """(the first named machine that may run, its notes) or raises Refused with each machine's reason, in order.
+    `reprobe_fn(name)` reads the machine again bypassing any cache (default: probe_fn)."""
     notes = []
+    reprobe_fn = reprobe_fn or probe_fn
     for name in names:
         m = machines.get(name)
         if m is None:
             notes.append(f'{name}: not a machine in this config (`tutti machines` lists them)')
             continue
-        why = routing.owner_unfit(m) or verdict(m, probe_fn(name), leases, who, now, now_dt, leased(name))   # paused: never probed
+        why = judge(m, name, probe_fn, reprobe_fn, leases, who, now, now_dt, leased(name))
         if not why:
             return name, notes
         notes.append(f'{name}: {why}')
@@ -128,19 +159,20 @@ def locked(cfg):
         durable.dump_json(p, {'leases': data}, indent=1)
 
 
-def live_probe(cfg, name):
-    """The probe routing uses for a heavy run, at the machine's limited share."""
+def live_probe(cfg, name, fresh=False):
+    """The probe routing uses for a heavy run, at the machine's limited share. `fresh`: no cached temperature."""
     from datetime import datetime, timezone
 
     from . import remote, share
     m = cfg['machines'][name]
-    return share.probe_at_share(m, remote.probe(m), datetime.now(timezone.utc))
+    return share.probe_at_share(m, remote.probe(m, fresh=fresh), datetime.now(timezone.utc))
 
 
 def check(cfg, names, who='', lease_minutes=0, probe_fn=None, clock=time.time):
     """(machine, lease id or '') for the first fit machine of `names`; raises Refused. With `lease_minutes`, a slot lease is
     taken under the file lock, so the check and the claim are one step."""
     from datetime import datetime, timezone
+    reprobe_fn = probe_fn or (lambda n: live_probe(cfg, n, fresh=True))
     probe_fn = probe_fn or (lambda n: live_probe(cfg, n))
     now = clock()
     now_dt = datetime.fromtimestamp(now, timezone.utc)
@@ -148,9 +180,9 @@ def check(cfg, names, who='', lease_minutes=0, probe_fn=None, clock=time.time):
     def leased(n):
         return holds_lease(cfg, n, who, now)
     if not lease_minutes:
-        return pick(cfg['machines'], names, probe_fn, read(cfg), who, now, now_dt, leased)[0], ''
+        return pick(cfg['machines'], names, probe_fn, read(cfg), who, now, now_dt, leased, reprobe_fn)[0], ''
     with locked(cfg) as leases:
-        name, _ = pick(cfg['machines'], names, probe_fn, leases, who, now, now_dt, leased)
+        name, _ = pick(cfg['machines'], names, probe_fn, leases, who, now, now_dt, leased, reprobe_fn)
         return name, claim(leases, name, who, lease_minutes, now)
 
 

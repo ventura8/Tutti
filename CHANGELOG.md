@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.34 (2026-12-03)
+
+### Fixed
+
+- Heat: a machine's CPU temperature is its package zone (`x86_pkg_temp`, `cpu-thermal`, `k10temp`, ...), else the hottest zone
+  that is not ACPI, Wi-Fi, NVMe, PCH or battery, with placeholders outside 1..125 C skipped. The hottest of every zone let one
+  wrong sensor keep the NUC at "too hot: CPU 104 C" for half an hour while its package was at 50 C. The probe, `slot.sh` and
+  the start-time `--cpus` read it the same way.
+- `tutti may-run` (and `tutti test --on`) re-read a temperature older than 60 s before refusing for heat, and probe a
+  heat-paused machine: one that has cooled under `heat.cap_c` may run again.
+- A heat pause lifts by itself once the machine stayed under `heat.cap_c` for `heat.resume_after_s` (new, default 120 s).
+
 ## 0.31.33 (2026-11-30)
 
 ### Fixed

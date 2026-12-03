@@ -744,3 +744,8 @@ Four tests (three work-queue round tests, the dashboard's `/api/state`) failed w
 CI has no keyboard, so it never saw them. Fix: those tests inject both readings. Lesson: a test that reaches
 `quietmode` or `share.idle_seconds` unmocked depends on who sits at the machine; inject them, as the plan tests do.
 - **Runs are counted per run** (a run's folder and its .log files together); a live run is never pruned. A failure that taught it: counting files kept only ~25 runs, so reports vanished within hours (2026-11-25).
+- **A machine's temperature is its CPU package, not its hottest sensor** (2026-12-03). The probe took the hottest of every
+  thermal zone; on the NUC one non-package zone read 104 C for about 30 minutes while the package was at 50 C, so `may-run`
+  and `tutti machines` refused every run, and a heat pause set at 95 C never lifted (it waited for that zone to drop under
+  `cap_c`). Fix: the package zone wins, known non-CPU zones and placeholders are skipped, a stale reading is read again
+  before it refuses, and a heat pause lifts after `heat.resume_after_s` under the threshold.

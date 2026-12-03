@@ -323,6 +323,14 @@ minute. The caller who holds the machine's session lease (`tutti lease claim mac
 `$TUTTI_SESSION`) is not refused for load: that load is its own. `machines.<m>.capped: [<container>…]` names containers a
 governor caps (docker `--cpus`): their caps are subtracted from the load. `tutti test --on`, a device's machine and a Windows-tree run make the same check; the MCP tool is `may_run`.
 
+A heat refusal is never made from an old reading: a temperature older than 60 s (`routing.HEAT_TTL_S`; a WSL machine's
+Windows reading is cached up to 120 s) is read again first. A machine the heat guard paused is still probed here: once a
+fresh reading is under `heat.cap_c` (else `heat.stop_c`) it may run again without waiting for the dashboard to lift the pause.
+
+The CPU temperature is the CPU package zone (`x86_pkg_temp`, a Pi's `cpu-thermal`, `k10temp`, ...) when the machine has one,
+else the hottest zone that is not ACPI, Wi-Fi, NVMe, PCH, battery or skin; values outside 1..125 C are skipped. The probe,
+the container's starting `--cpus` and `scripts/slot.sh` read it the same way, so one wrong sensor cannot refuse every run.
+
 ### Heat watchdog
 
 Each dispatch round, a machine at or above `heat.stop_c` gets its Tutti containers throttled
@@ -330,7 +338,8 @@ Each dispatch round, a machine at or above `heat.stop_c` gets its Tutti containe
 start with one of the machine's `containers` prefixes (default `tutti-`) are touched; the owner's other containers never.
 
 A WSL machine its owner paused is never probed (an ssh into WSL starts its Linux VM again); it shows as not reachable until
-it is resumed. A heat pause is still probed, so it clears when the machine cools.
+it is resumed. A heat pause is still probed, so it clears by itself once the machine has stayed under `heat.cap_c` (else
+`heat.stop_c`) for `heat.resume_after_s` (default 120 s); a reading at or over it starts the wait again.
 
 After each `tutti test` on a WSL machine, orphaned `wsl.exe` whose command line names Tutti's helper and whose parent is
 gone (a dropped ssh) are stopped on the Windows side: they keep WSL running. Other `wsl.exe` are never touched.

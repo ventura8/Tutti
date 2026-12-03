@@ -261,14 +261,20 @@ def _hottest_of(probe):
     return None, ''
 
 
-def heat_guard(machines, probes, now):
-    """Pause each machine at or above its heat.stop_c; clear an automatic heat pause when it cools below heat.cap_c.
+HEAT_RESUME_S = 120   # a heat pause lifts once the machine stayed under heat.cap_c this long (heat.resume_after_s)
+_cool_since = {}      # machine -> when it first read under cap_c while heat-paused (the dashboard's process keeps it)
+
+
+def heat_guard(machines, probes, now, cool=None):
+    """Pause each machine at or above its heat.stop_c; clear an automatic heat pause once it stayed below heat.cap_c (else
+    stop_c) for heat.resume_after_s (default HEAT_RESUME_S), so one cool reading between two hot ones does not restart work.
     Returns short notes of what changed. Never overwrites an owner's pause or blocked-hours pause (t444).
-    `probes` is {name: routing.Probe} or {name: machine_state row} (temp_c / gpu_temp_c)."""
+    `probes` is {name: routing.Probe} or {name: machine_state row} (temp_c / gpu_temp_c). `cool`: when each started cooling."""
+    cool = _cool_since if cool is None else cool
     done = []
     for name, m in (machines or {}).items():
         heat = m.get('heat') or {}
-        stop, cap = heat.get('stop_c'), heat.get('cap_c')
+        stop = heat.get('stop_c')
         if stop is None:
             continue
         t, which = _hottest_of((probes or {}).get(name))
@@ -276,6 +282,7 @@ def heat_guard(machines, probes, now):
             continue
         paused = m.get('paused') or {}
         if t >= stop:
+            cool.pop(name, None)
             if paused and not heat_pause(paused):
                 continue   # owner or blocked hours: leave alone
             note = f'{which} {t:.0f} C >= stop_c {stop:g}: no new work until it cools'
@@ -283,10 +290,25 @@ def heat_guard(machines, probes, now):
                 continue
             m['paused'] = {'by': 'heat', 'at': now, 'note': note}
             done.append(f'machine:{name}: paused for heat ({which} {t:.0f} C)')
-        elif cap is not None and t < cap and heat_pause(paused):
-            m.pop('paused', None)
-            done.append(f'machine:{name}: heat pause cleared ({which} {t:.0f} C < cap_c {cap:g})')
+        else:
+            note = _cooling(m, name, t, which, now, cool)
+            done += [note] if note else []
     return done
+
+
+def _cooling(m, name, t, which, now, cool):
+    """Lifts `m`'s heat pause once it stayed under its resume threshold long enough; the note, or ''."""
+    heat = m.get('heat') or {}
+    limit = heat.get('cap_c', heat.get('stop_c'))
+    if not heat_pause(m.get('paused')) or t >= limit:
+        cool.pop(name, None)
+        return ''
+    since = cool.setdefault(name, now)
+    if now - since < float(heat.get('resume_after_s', HEAT_RESUME_S)):
+        return ''
+    cool.pop(name, None)
+    m.pop('paused', None)
+    return f'machine:{name}: heat pause cleared ({which} {t:.0f} C < {limit:g} C for {now - since:.0f} s)'
 
 
 def heat_round(cfg, probes, now, stop_fn=None):

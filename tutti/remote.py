@@ -398,13 +398,27 @@ def windows_idle(machine, clock=time.time, timeout=20, run=None, ensure_fn=None)
     return value
 
 
+# The CPU's temperature in millidegrees, as `t`: the CPU package zone (x86_pkg_temp, a Pi's cpu-thermal, ...) when the
+# machine has one, else the hottest other zone that is not a known non-CPU sensor (ACPI, Wi-Fi, NVMe, PCH, battery, skin).
+# Values outside 1..125 C are a sensor's placeholder and are skipped. The hottest of every zone let one wrong sensor rule:
+# the NUC read 104 C for half an hour while its package was at 50 C and every run was refused (2026-12-03).
+# THERMAL_GLOB (tests) points it at fake `<zone>/temp` files; each zone's `type` sits beside its `temp`.
+ZONE_AWK = ("'{v=$NF+0; $NF=\"\"; ty=tolower($0); if (v<1000||v>125000) next; "
+            "if (ty ~ /^(x86_pkg_temp|cpu[-_]thermal|soc[-_]thermal|cpu[-_]?pkg|k10temp|zenpower) *$/) {if (v>p) p=v} "
+            "else if (ty !~ /acpitz|int3400|iwlwifi|wifi|nvme|pch|battery|bat[0-9]|b0d4|skin|ambient|charger/) {if (v>o) o=v}} "
+            "END{print (p>0?p:o)+0}'")
+ZONE_TEMP = ('t=$(for f in ${THERMAL_GLOB:-/sys/class/thermal/thermal_zone*/temp}; do '
+             'echo "$(cat "${f%/temp}/type" 2>/dev/null || echo -) $(cat "$f" 2>/dev/null || echo 0)"; done | '
+             f'awk {ZONE_AWK}); ')
+
+
 def probe_script(machine):
     y = home_path(machine['yield_file'])
     locks = ' '.join(shlex.quote(p) for p in lock_files(machine))
     return (f'n=0; for l in {locks}; do flock -n "$l" true 2>/dev/null && n=$((n+1)); done; '
             f'y=0; [ -e {y} ] && y=1; '
-            # the hottest readable thermal zone in millidegrees (0 when none): routing caps or skips a hot machine
-            't=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n 1); '
+            # the CPU's temperature in millidegrees (0 when none): routing caps or skips a hot machine (ZONE_TEMP)
+            f'{ZONE_TEMP}'
             f'{GPU_TEMP}'
             f'{containers_script(machine)}'
             f'{capped_script(machine)}'
@@ -598,7 +612,18 @@ def asleep_on_purpose(machine):
     return machine.get('transport') == 'wsl' and bool(paused) and not controls.heat_pause(paused)
 
 
-def probe(machine, timeout=20, windows_fn=None, idle_fn=None):
+def probe(machine, timeout=20, windows_fn=None, idle_fn=None, fresh=False):
+    """One look at the machine. `fresh`: the Windows side's cached temperature is read again (a heat refusal re-checks)."""
+    if fresh:
+        _win_temps.pop(machine.get('name'), None)
+    p = _probe(machine, timeout, windows_fn, idle_fn)
+    if p.reachable and not p.read_at:
+        hit = _win_temps.get(machine.get('name')) if machine.get('transport') == 'wsl' else None
+        p.read_at = hit[0] if hit else time.time()   # when the temperature was read: routing re-reads an old one (HEAT_TTL_S)
+    return p
+
+
+def _probe(machine, timeout, windows_fn, idle_fn):
     if machine['transport'] == 'household':
         return household_probe(machine)
     if asleep_on_purpose(machine):
@@ -658,13 +683,12 @@ def container_observation(identity, rows, query_ok):
 def cpus_now(machine, cpus):
     """The --cpus value: `cpus`, or, when the machine sets heat.cap_c, a shell expression read on the machine as the container
     starts: heat.throttle_cpus (default 1) at or above cap_c (2026-11-23: an 8-CPU run took the NUC to 103 C between two
-    watchdog rounds). The hottest thermal zone is read, as slot.sh does."""
+    watchdog rounds). The CPU zone is read as the probe reads it (ZONE_TEMP), as slot.sh does."""
     cap = (machine.get('heat') or {}).get('cap_c')
     if cap is None:
         return f'{cpus}'
     low = min(float((machine.get('heat') or {}).get('throttle_cpus') or 1), float(cpus))   # never more than the runner's own
-    probe = 't=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n 1); '
-    return f'"$({probe}[ "${{t:-0}}" -ge {int(float(cap) * 1000)} ] && echo {low:g} || echo {cpus})"'
+    return f'"$({ZONE_TEMP}[ "${{t:-0}}" -ge {int(float(cap) * 1000)} ] && echo {low:g} || echo {cpus})"'
 
 
 def runner_command(machine, track, command, mount='', identity=None, cpu_env=False):

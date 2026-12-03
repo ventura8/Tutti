@@ -122,6 +122,10 @@ class Pick(unittest.TestCase):
         name, _ = mayrun.pick(ms, ['nuc'], lambda n: Probe(True, 2, 1.0, 16, temp=50.0, read_at=NOW), {}, 'me', NOW)
         self.assertEqual(name, 'nuc')
 
+    def test_a_heat_paused_machine_with_a_null_cap_resumes_under_stop(self):
+        ms = {'nuc': {'name': 'nuc', 'slots': 2, 'heat': {'cap_c': None, 'stop_c': 95}, 'paused': {'by': 'x (heat)', 'at': NOW}}}
+        self.assertEqual(mayrun.pick(ms, ['nuc'], lambda n: Probe(True, 2, 1.0, 16, temp=60.0, read_at=NOW), {}, 'me', NOW)[0], 'nuc')
+
     def test_a_heat_paused_machine_still_hot_stays_refused(self):
         ms = {**machines(), 'nuc': {**machines()['nuc'], 'paused': {'by': 'owner (heat)', 'at': NOW, 'note': 'CPU 95 C'}}}
         with self.assertRaises(mayrun.Refused) as e:

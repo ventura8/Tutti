@@ -54,6 +54,7 @@ class HeatCapAtStart(unittest.TestCase):
         from tutti import config
         self.assertEqual(config._heat_errors('nuc', {'stop_c': 92, 'resume_after_s': 300}), [])
         self.assertIn('resume_after_s', config._heat_errors('nuc', {'stop_c': 92, 'resume_after_s': -1})[0])
+        self.assertIn('resume_after_s', config._heat_errors('nuc', {'stop_c': 92, 'resume_after_s': float('nan')})[0])
 
     def test_default_throttle_is_one_and_never_above_the_runner(self):
         self.assertIn('echo 1 ||', remote.cpus_now({'heat': {'cap_c': 85}}, 8))

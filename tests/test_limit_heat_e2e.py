@@ -116,6 +116,15 @@ class HeatStop(unittest.TestCase):
         self.assertTrue(any('heat pause cleared' in n and '300 s' in n for n in notes))
         self.assertNotIn('paused', machines['nuc'])
 
+    def test_an_unreadable_reading_restarts_the_wait_and_a_null_cap_falls_back_to_stop(self):
+        machines = {'nuc': {'heat': {'cap_c': None, 'stop_c': 92}, 'paused': {'by': 'x (heat)', 'at': 0, 'note': 'hot'}}}
+        cool = {}
+        self.assertEqual(controls.heat_guard(machines, {'nuc': free(1, temp=88.0)}, now=1_000, cool=cool), [])
+        self.assertEqual(controls.heat_guard(machines, {'nuc': routing.Probe()}, now=1_060, cool=cool), [])
+        self.assertEqual(cool, {})
+        self.assertEqual(controls.heat_guard(machines, {'nuc': free(1, temp=88.0)}, now=1_130, cool=cool), [])
+        self.assertTrue(controls.heat_guard(machines, {'nuc': free(1, temp=88.0)}, now=1_250, cool=cool))
+
     def test_a_cool_machine_without_a_heat_pause_is_left_alone(self):
         machines = {'nuc': {'heat': {'cap_c': 85, 'stop_c': 92}, 'paused': {'by': 'owner (cli)', 'at': 0, 'note': 'x'}}}
         cool = {}

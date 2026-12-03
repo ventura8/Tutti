@@ -498,7 +498,7 @@ def _heat_errors(name, heat):
     if isinstance(cpus, bool) or not isinstance(cpus, (int, float)) or cpus <= 0:
         errs.append(f'machines.{name}.heat.throttle_cpus is {cpus!r}: a number of CPUs above 0, for example 1')
     hold = heat.get('resume_after_s', 120)
-    if isinstance(hold, bool) or not isinstance(hold, (int, float)) or hold < 0:
+    if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not math.isfinite(hold) or hold < 0:
         errs.append(f'machines.{name}.heat.resume_after_s is {hold!r}: seconds under cap_c before a heat pause lifts, for example 120')
     return errs
 

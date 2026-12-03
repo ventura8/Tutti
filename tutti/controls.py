@@ -265,9 +265,16 @@ HEAT_RESUME_S = 120   # a heat pause lifts once the machine stayed under heat.ca
 _cool_since = {}      # machine -> when it first read under cap_c while heat-paused (the dashboard's process keeps it)
 
 
+def resume_limit(machine):
+    """The temperature a heat pause lifts under: heat.cap_c, else heat.stop_c (a null cap_c falls back too), or None."""
+    heat = machine.get('heat') or {}
+    return heat['cap_c'] if heat.get('cap_c') is not None else heat.get('stop_c')
+
+
 def heat_guard(machines, probes, now, cool=None):
     """Pause each machine at or above its heat.stop_c; clear an automatic heat pause once it stayed below heat.cap_c (else
-    stop_c) for heat.resume_after_s (default HEAT_RESUME_S), so one cool reading between two hot ones does not restart work.
+    stop_c) for heat.resume_after_s (default HEAT_RESUME_S): the persisted pause is removed only then, and a hot or unreadable
+    reading starts the wait again. (`tutti may-run` admits a heat-paused machine on one fresh cool reading of its own.)
     Returns short notes of what changed. Never overwrites an owner's pause or blocked-hours pause (t444).
     `probes` is {name: routing.Probe} or {name: machine_state row} (temp_c / gpu_temp_c). `cool`: when each started cooling."""
     cool = _cool_since if cool is None else cool
@@ -279,6 +286,7 @@ def heat_guard(machines, probes, now, cool=None):
             continue
         t, which = _hottest_of((probes or {}).get(name))
         if t is None:
+            cool.pop(name, None)   # no reading: the cool spell is not proved, start it again
             continue
         paused = m.get('paused') or {}
         if t >= stop:
@@ -299,7 +307,7 @@ def heat_guard(machines, probes, now, cool=None):
 def _cooling(m, name, t, which, now, cool):
     """Lifts `m`'s heat pause once it stayed under its resume threshold long enough; the note, or ''."""
     heat = m.get('heat') or {}
-    limit = heat.get('cap_c', heat.get('stop_c'))
+    limit = resume_limit(m)
     if not heat_pause(m.get('paused')) or t >= limit:
         cool.pop(name, None)
         return ''

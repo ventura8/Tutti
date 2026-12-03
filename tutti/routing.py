@@ -24,11 +24,25 @@ class Probe:
     mem_gb: float | None = None    # free memory (MemAvailable) in GB, None when unreadable
     idle_s: float | None = None    # seconds since a person last used it (graphical session, Windows console); None: nobody
     disk_gb: float | None = None   # the least free space on its work disks (home, a WSL machine's C:), None when unreadable
+    read_at: float = 0.0           # when the temperature was read (epoch seconds), 0 when unknown: an old one is read again
 
     def hottest(self):
         """(degrees C, 'CPU' or 'GPU') of the hotter of the two, or (None, '') when neither is readable."""
         found = [(t, w) for t, w in ((self.temp, 'CPU'), (self.gpu_temp, 'GPU')) if t is not None]
         return max(found) if found else (None, '')
+
+
+HEAT_TTL_S = 60   # a temperature older than this is read again before it refuses a run
+
+
+def heat_refusal(why):
+    """True when `why` (from unfit / heat_unfit) refuses for the temperature alone."""
+    return why.startswith(('too hot:', 'hot:'))
+
+
+def stale_reading(probe, now, ttl=HEAT_TTL_S):
+    """True when the probe's temperature is older than `ttl` seconds, or of unknown age."""
+    return not probe.read_at or now - probe.read_at > ttl
 
 
 class NoMachine(ValueError):

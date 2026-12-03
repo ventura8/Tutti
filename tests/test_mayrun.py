@@ -101,6 +101,37 @@ class Pick(unittest.TestCase):
             mayrun.pick(ms, ['pc'], lambda n: asked.append(n) or COOL, {}, 'me', NOW)
         self.assertEqual(asked, [])
 
+    def test_a_stale_hot_reading_is_read_again_before_it_refuses(self):
+        """The NUC, 2026-12-03: an old 104 C refused every run for half an hour while it was at 50 C."""
+        stale = Probe(True, 2, 1.0, 16, temp=104.0, read_at=NOW - 1_800)
+        fresh = Probe(True, 2, 1.0, 16, temp=50.0, read_at=NOW)
+        again = []
+        name, _ = mayrun.pick(machines(), ['nuc'], lambda n: stale, {}, 'me', NOW, reprobe_fn=lambda n: again.append(n) or fresh)
+        self.assertEqual((name, again), ('nuc', ['nuc']))
+
+    def test_a_fresh_hot_reading_refuses_without_reading_again(self):
+        hot = Probe(True, 2, 1.0, 16, temp=104.0, read_at=NOW - 5)
+        again = []
+        with self.assertRaises(mayrun.Refused) as e:
+            mayrun.pick(machines(), ['nuc'], lambda n: hot, {}, 'me', NOW, reprobe_fn=lambda n: again.append(n) or COOL)
+        self.assertIn('too hot: CPU 104 C', str(e.exception))
+        self.assertEqual(again, [])
+
+    def test_a_heat_paused_machine_that_cooled_may_run(self):
+        ms = {**machines(), 'nuc': {**machines()['nuc'], 'paused': {'by': 'owner (heat)', 'at': NOW, 'note': 'CPU 95 C'}}}
+        name, _ = mayrun.pick(ms, ['nuc'], lambda n: Probe(True, 2, 1.0, 16, temp=50.0, read_at=NOW), {}, 'me', NOW)
+        self.assertEqual(name, 'nuc')
+
+    def test_a_heat_paused_machine_with_a_null_cap_resumes_under_stop(self):
+        ms = {'nuc': {'name': 'nuc', 'slots': 2, 'heat': {'cap_c': None, 'stop_c': 95}, 'paused': {'by': 'x (heat)', 'at': NOW}}}
+        self.assertEqual(mayrun.pick(ms, ['nuc'], lambda n: Probe(True, 2, 1.0, 16, temp=60.0, read_at=NOW), {}, 'me', NOW)[0], 'nuc')
+
+    def test_a_heat_paused_machine_still_hot_stays_refused(self):
+        ms = {**machines(), 'nuc': {**machines()['nuc'], 'paused': {'by': 'owner (heat)', 'at': NOW, 'note': 'CPU 95 C'}}}
+        with self.assertRaises(mayrun.Refused) as e:
+            mayrun.pick(ms, ['nuc'], lambda n: Probe(True, 2, 1.0, 16, temp=88.0, read_at=NOW), {}, 'me', NOW)
+        self.assertIn('paused', str(e.exception))
+
     def test_paused_wsl_is_not_reached_but_a_heat_pause_is(self):
         from tutti import remote
         self.assertTrue(remote.asleep_on_purpose({'transport': 'wsl', 'paused': {'by': 'owner (cli)'}}))

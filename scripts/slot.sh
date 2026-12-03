@@ -29,11 +29,17 @@ else
 fi
 [ $# -gt 0 ] || { echo "usage: slot.sh <command...>" >&2; exit 2; }
 avail_gb() { awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo; }
-# the hottest of the CPU's thermal zones and the GPUs (nvidia-smi, in WSL from /usr/lib/wsl/lib), in whole degrees C;
+# the CPU package zone (else the hottest zone that is not ACPI, Wi-Fi, NVMe, PCH or battery; same rule as
+# tutti/remote.py ZONE_TEMP) and the hottest GPU (nvidia-smi, in WSL from /usr/lib/wsl/lib), in whole degrees C;
 # 0 when none is readable. NVIDIA_SMI names the program (tests point it elsewhere; `none` skips it).
 temp_c() {
 	local t g smi="${NVIDIA_SMI:-}"
-	t=$(compgen -G "${THERMAL_GLOB:-/sys/class/thermal/thermal_zone*/temp}" | while read -r f; do cat "$f" 2>/dev/null; done | sort -n | tail -n 1)
+	t=$(compgen -G "${THERMAL_GLOB:-/sys/class/thermal/thermal_zone*/temp}" | while read -r f; do
+		echo "$(cat "${f%/temp}/type" 2>/dev/null || echo -) $(cat "$f" 2>/dev/null || echo 0)"
+	done | awk '{v=$NF+0; $NF=""; ty=tolower($0); if (v<1000||v>125000) next;
+		if (ty ~ /^(x86_pkg_temp|cpu[-_]thermal|soc[-_]thermal|cpu[-_]?pkg|k10temp|zenpower) *$/) {if (v>p) p=v}
+		else if (ty !~ /acpitz|int3400|iwlwifi|wifi|nvme|pch|battery|bat[0-9]|b0d4|skin|ambient|charger/) {if (v>o) o=v}}
+		END{print (p>0?p:o)+0}')
 	t=$(( ${t:-0} / 1000 ))
 	if [ -z "$smi" ]; then smi=$(command -v nvidia-smi || echo /usr/lib/wsl/lib/nvidia-smi); fi
 	if [ "$smi" != none ] && [ -x "$smi" ]; then

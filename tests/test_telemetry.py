@@ -433,6 +433,13 @@ class Wrapper(Base):
         self.assertEqual(telemetrycmd.subcommand(p, ['nonsense']), (scrub.OTHER, ''))
         self.assertEqual(telemetrycmd.flag_names(['--repo=/home/x', '-n', '--', '--not-a-flag']), ['--repo', '-n'])
 
+    def test_finish_records_none_instead_of_other_when_there_is_no_action(self):
+        telemetry.configure(self.state, {'project': {'state': self.state}}, scrub.OTHER, env=self.env)
+        telemetrycmd.finish(self.folder, None, scrub.OTHER, '', ['nonsense'], 2, 'usage', 0.01)
+        ev = telemetry.read_events(self.folder)[-1]
+        self.assertIsNone(ev['action'])
+        self.assertEqual(ev['outcome'], 'usage')
+
     def test_the_consent_question_is_asked_once_on_a_terminal_only(self):
         tty = SimpleNamespace(isatty=lambda: True)
         pipe = SimpleNamespace(isatty=lambda: False)
@@ -482,6 +489,14 @@ class Report(unittest.TestCase):
         self.assertEqual(s['crashes'][0]['where'], 'KeyError in main')
         self.assertEqual(s['dashboard'][0]['name'], 'usage refresh')
         self.assertIn('Most failing:', insights.lines(s))
+
+    def test_usage_errors_and_other_actions_do_not_become_other_other_failures(self):
+        events = [self.ev('command', scrub.OTHER, action=scrub.OTHER, seconds=0.05, rc=2, outcome='usage')] * 18
+        events += [self.ev('command', 'ship', action=scrub.OTHER, seconds=1.0, rc=1, outcome='failed')] * 2
+        from datetime import datetime, timezone
+        s = insights.summary(events, 7, now=datetime(2026, 11, 15, tzinfo=timezone.utc))
+        self.assertEqual(s['most_used'][0], {'name': scrub.OTHER, 'runs': 18})
+        self.assertEqual(s['most_failing'], [{'name': 'ship', 'failed': 2, 'runs': 2}])
 
 
 class Dashboard(Base):

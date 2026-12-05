@@ -138,10 +138,10 @@ def finish(folder, cfg, name, action, words, rc, outcome, seconds):
     rc = rc if isinstance(rc, int) else 0
     if outcome == 'ok' and rc not in (0, None):
         outcome = 'failed'
-    telemetry.record('command', name or 'none', action=action, flags=flag_names(words), seconds=round(seconds, 3), rc=rc,
+    telemetry.record('command', name or 'none', action=action or None, flags=flag_names(words), seconds=round(seconds, 3), rc=rc,
                      outcome=outcome)
     if outcome == 'failed' and rc not in NOT_FAILURES:
-        telemetry.capture_failure(name or 'none', rc, where='cli', action=action)
+        telemetry.capture_failure(name or 'none', rc, where='cli', action=action or None)
     try:
         telemetry.flush(folder, cfg, force=outcome == 'crash')
     except Exception:   # the command's own result matters more than a send

@@ -275,14 +275,17 @@ def lease_script(device, claim, minutes, who):
     addr = (f'a=$({q(device.get("adb") or "adb")} mdns services 2>/dev/null | tr -d "\\r" | '
             f'awk -v g={q(guid)} \'$1 == g && $2 ~ /_adb-tls-connect/ {{print $3; exit}}\'); '
             'echo "ADDR=${a:-unknown}"; ') if guid else f'echo ADDR={q(str(device["serial"]))}; '
-    pid, lock = f'{u}/../awake.pid', f'{u}/../lease.lock'
+    pid, lock, lfd = f'{u}/../awake.pid', f'{u}/../lease.lock', f'{u}/../lease.flock'
     live = (f'live=; for c in {u}/claim-*; do [ -e "$c" ] || continue; e=$(head -c 20 "$c" | tr -cd 0-9); '
             f'[ -n "$e" ] && [ "$e" -gt "$(date +%s)" ] && live=1; done; ')
     # the end is decided under the lease's lock: a lease written meanwhile is seen, and its device is never restored under it
-    # a folder gone (a test's temp home removed) ends the loop: its mkdir could never succeed (161 spinning loops, 2026-11-15);
+    # a folder gone (a test's temp home removed) ends the loop: its lock could never succeed (161 spinning loops, 2026-11-15);
     # nothing is restored then: the device's saved values lived in that folder too
-    end = (f'if [ -z "$live" ]; then until mkdir {lock} 2>/dev/null; do [ -d {u} ] || break 2; sleep 0.1; done; {live}'
-           f'if [ -z "$live" ]; then rm -f {pid}; {release_script(device)} > /dev/null; rmdir {lock}; break; fi; rmdir {lock}; fi; ')
+    end = (f'if [ -z "$live" ]; then [ -d {u} ] || break; if command -v flock >/dev/null 2>&1; then '
+           f'( flock -x 9; {live}if [ -z "$live" ]; then rm -f {pid}; {release_script(device)} > /dev/null; exit 10; fi ) '
+           f'9>{lfd}; [ $? -eq 10 ] && break; else '
+           f'until mkdir {lock} 2>/dev/null; do [ -d {u} ] || break 2; sleep 0.1; done; {live}'
+           f'if [ -z "$live" ]; then rm -f {pid}; {release_script(device)} > /dev/null; rmdir {lock}; break; fi; rmdir {lock}; fi; fi; ')
     # one loop per device: a loop that awake.pid does not name (a second one) ends at its next round
     mine = f'[ "$(cat {pid} 2>/dev/null)" = "$$" ] || break; '
     loop = (f'sleep 1; {not_tv(device)} && k=1 || k=0; while :; do {mine}{live}{end}'
@@ -294,13 +297,17 @@ def lease_script(device, claim, minutes, who):
     tag = q(f'{procs.MARK}=claim:{device["name"]}')   # the reaper's marker (tutti/procs.py)
     awake = (f'if ! kill -0 "$(cat {pid} 2>/dev/null)" 2>/dev/null; then nohup env {tag} bash -c {q(loop)} > /dev/null 2>&1 & '
              f'echo $! > {pid}; nohup env {tag} bash -c {q(watch)} > /dev/null 2>&1 & fi; ') if procs.daemons_allowed() else ''
-    take = (f'find {lock} -maxdepth 0 -mmin +1 -exec rmdir {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
-            f'until mkdir {lock} 2>/dev/null; do n=$((n + 1)); if [ $n -gt 100 ]; then '
-            f'echo "tutti: "{name}" is being claimed by someone else right now: try again in a minute"; exit 3; fi; sleep 0.1; done; ')
-    return (f'{release_script(device)} > /dev/null; '   # left-behind runs and lapsed leases are cleared first
-            f'mkdir -p {u}; {take}others=$(ls -A {u} | grep -vx "$(basename {claim})" | tr "\\n" " "); '
-            f'if [ -n "$others" ]; then rmdir {lock}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
-            f'echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; rmdir {lock}; '
+    busy = f'echo "tutti: "{name}" is being claimed by someone else right now: try again in a minute"; exit 3'
+    take = (f'if command -v flock >/dev/null 2>&1; then _fl=1; exec 9>{lfd}; flock -w 10 9 || {{ {busy}; }}; '
+            f'else _fl=0; find {lock} -maxdepth 0 -mmin +1 -exec rmdir {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
+            f'until mkdir {lock} 2>/dev/null; do n=$((n + 1)); if [ $n -gt 100 ]; then {busy}; fi; sleep 0.1; done; fi; ')
+    drop = f'if [ "$_fl" = 1 ]; then exec 9>&-; else rmdir {lock}; fi'
+    return (f'mkdir -p {u}; {take}{release_script(device)} > /dev/null; '   # left-behind runs and lapsed leases are cleared under lock
+            f'others=$(ls -A {u} | grep -Fvx -- "$(basename {claim})" | tr "\\n" " "); '
+            f'if [ -n "$others" ]; then {drop}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
+            f't={u}/../.claim.$$; {{ echo $(( $(date +%s) + {int(minutes) * 60} )) > "$t" && mv -f "$t" {claim}; }} '
+            f'|| {{ rm -f "$t"; {drop}; '
+            f'echo "tutti: "{name}" lease could not be saved: check device state storage and try again" >&2; exit 1; }}; {drop}; '
             f'{prep_script(device) or ":"}; {unlock(device)}; {awake}'
             f'{addr}echo SERIAL={q(str(device["serial"]))}; echo "tutti: "{name}" leased to "{q(str(who))}" for {int(minutes)} min"')
 

@@ -82,14 +82,17 @@ class ReaperTest(unittest.TestCase):
         self.assertIsNone(procs.info(999, self.p.root))
         self.assertIsNone(procs.kind({'argv': ['bash'], 'env': {}}))
 
-    def test_tests_start_no_helper_and_the_self_heal_round_never_reaps_in_tests(self):
-        self.assertFalse(procs.daemons_allowed())   # tests/run.py sets TUTTI_NO_DAEMONS
+    @mock.patch.dict(os.environ, {'TUTTI_NO_DAEMONS': '1'})   # as tests/run.py sets it, whatever runs the file
+    @mock.patch.object(procs, 'reap', side_effect=AssertionError('the real /proc must never be read or reaped here'))
+    def test_tests_start_no_helper_and_the_self_heal_round_never_reaps_in_tests(self, _reap):
+        self.assertFalse(procs.daemons_allowed())
         self.assertTrue(procs.daemons_allowed({}))
         self.assertEqual(selfheal.check_strays(selfheal.Ctx({})), [])
         ctx = selfheal.Ctx({})
         ctx.reap = lambda log: ['stopped claim 1: x']
         self.assertEqual(selfheal.check_strays(ctx), ['stopped claim 1: x'])
 
+    @mock.patch.dict(os.environ, {'TUTTI_NO_DAEMONS': '1'})   # as tests/run.py sets it, whatever runs the file
     def test_the_lease_loop_is_one_per_device_ends_without_its_folder_and_carries_the_marker(self):
         dev = {'name': 'pixel', 'serial': 'R5'}
         self.assertNotIn('nohup', prep.lease_script(dev, 'c', 5, 'me'))   # tests: no background loop at all

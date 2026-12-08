@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Failover setup copies SSH routes to the backup main. `tutti failover check` reports a mismatched route (t158).
+
 - Usage: a stale reading no longer offers work through the planner. The owner's account (Claude) and the 5 h windows
   under a weekly limit (agy) took their Do line and task count from the plan, which ignored `stale`: Claude showed 0 % with
   "spend: about 2 bounded task(s)" from a reading 140 h old rolled to 0 at its reset, while its true week was 45 % used.

@@ -1,5 +1,6 @@
 # Lessons
 
+- Copying a machine list leaves SSH aliases unresolved on a fresh backup. Compare the effective host, user and port on each end (t158).
 - Usage observations can arrive during refresh. Compare their timestamps with the report time after collection.
 - `scripts/check.sh`'s smoke read the owner's real config home: on a laptop with a household login, `household status` asked
   the live coordinator and failed with "not a household coordinator" on every change (it showed as a base failure, and the

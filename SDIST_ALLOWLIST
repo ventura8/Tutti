@@ -333,6 +333,7 @@ tutti/durable.py
 tutti/energy.py
 tutti/failover.py
 tutti/failovercmd.py
+tutti/failoverroutes.py
 tutti/fairshare.py
 tutti/files.py
 tutti/fill.py

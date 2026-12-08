@@ -2589,7 +2589,7 @@ def parser():
     from . import failovercmd
     s = add('failover', failovercmd.cmd_failover, 'the backup main machine: status, setup (copy Tutti there and start the rounds), '
                                                  'tick (one round), run (the rounds, as a service), leave (this main shuts down)')
-    s.add_argument('action', nargs='?', default='status', choices=['status', 'setup', 'tick', 'run', 'leave', 'beat', 'hand-back',
+    s.add_argument('action', nargs='?', default='status', choices=['status', 'setup', 'check', 'tick', 'run', 'leave', 'beat', 'hand-back',
                                                                   'retire'])
     s.add_argument('--to', help=argparse.SUPPRESS)
     s.add_argument('--term', type=int, default=0, help=argparse.SUPPRESS)

@@ -1,5 +1,7 @@
 # Feedback log
 
+After failover, the backup reported reachable machines as down because their SSH aliases existed only on the main (t158).
+
 Fresh quota readings appeared future-dated, and fixed CPU temperature limits refused machines below their hardware limit.
 
 An unresponsive local model probe must not restart a server on a busy or unobserved host (t301).

@@ -213,14 +213,15 @@ class Collector:
         readings = self.readings_fn
         if readings is remote.device_readings:   # the real one: a device whose Wireless debugging went off is revived
             readings = keepon.readings_with_revive(self.cfg, readings)
-        fresh = state.probe_all(self.cfg, self.probe_fn, self.available_fn, clock=self.clock, stored_fn=self.stored_fn,
+        probe_fn, activity_fn, power_fn = self.round_fns()
+        fresh = state.probe_all(self.cfg, probe_fn, self.available_fn, clock=self.clock, stored_fn=self.stored_fn,
                                 readings_fn=readings)
         if config_error:
             fresh['error'] = config_error
-        fresh['activity'] = projects.probe_all(self.cfg, self.activity_fn)
+        fresh['activity'] = projects.probe_all(self.cfg, activity_fn)
         fresh['prs'] = self.prs_fn(self.cfg)
         try:   # local models: power and models read, energy added to the day's buckets (tutti/energy.py)
-            fresh['energy'] = energy.probe_all(self.cfg, self.power_fn, self.ollama_fn)
+            fresh['energy'] = energy.probe_all(self.cfg, power_fn, self.ollama_fn)
             energy.sample(self.cfg, fresh['energy'], self.clock(), 2 * self.cfg['dashboard']['probe_seconds'])
             fleet.after_probe(self.cfg, fresh, self.clock())   # every machine's models: the local workers follow them
         except (OSError, ValueError) as e:
@@ -233,6 +234,46 @@ class Collector:
         with self.lock:
             self.probes = fresh
         return fresh
+
+    def round_fns(self):
+        """(probe_fn, activity_fn, power_fn) for one round: with the real ones, each machine's probe also reads its activity
+        and its power in the same ssh call (remote.bundle_script), and the activity and energy cards take those readings
+        instead of calling it again (t132). An injected function keeps its own calls."""
+        if self.probe_fn is not remote.probe:
+            return self.probe_fn, self.activity_fn, self.power_fn
+        activity = self.activity_fn is projects.probe_activity
+        power_on = ({n: h['on'] for n, h in energy.hosts(self.cfg).items()} if self.power_fn is remote.power_readings else {})
+        got, served, guard = {}, set(), threading.Lock()
+
+        def probe_fn(machine):
+            name = machine.get('name')
+            p = remote.probe(machine, bundle={'activity': activity, 'power': power_on.get(name)})
+            bundled = p.__dict__.pop('bundled', None)
+            with guard:
+                got[name] = (p.reachable, bundled)
+            return p
+
+        def activity_fn(machine):
+            reachable, bundled = got.get(machine.get('name'), (True, None))
+            if not reachable:
+                return {'error': "not looked at: the machine did not answer this round's probe, the next round tries again"}
+            if bundled and 'activity' in bundled:
+                return projects.parse_activity(bundled['activity'])
+            return self.activity_fn(machine)
+
+        def power_fn(machine, on):
+            name = machine.get('name')
+            reachable, bundled = got.get(name, (True, None))
+            with guard:
+                first = name not in served
+                served.add(name)
+            if not reachable:
+                return None
+            text = (bundled or {}).get('power')
+            if first and text is not None:
+                return energy.parse_power(text) if '== end' in text else None
+            return self.power_fn(machine, on)
+        return probe_fn, activity_fn, power_fn
 
     def autopilot_tick(self):
         """Run autopilot when on; when off, checkpoint and conservatively hold reported running work."""

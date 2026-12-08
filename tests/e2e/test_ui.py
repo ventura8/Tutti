@@ -758,6 +758,23 @@ class Roles(unittest.TestCase):
                 self.assertIn('Limited hours: none set', card.text_content())
         ctx.close()
 
+    def test_every_page_route_answers_within_the_self_tests_budget(self):
+        """t833: the live self-test found /api/state at 7.8 s. Every GET route the pages read, /api/state first and twice
+        (the second past its one-second cache), answers 200 inside selftest.SLOW_S here, so a slow build fails the mock suite."""
+        from tutti import dashboard, selftest
+        routes = ['/api/state', '/api/state', *sorted(r for r in selftest.page_routes(dashboard.WEB) if r != '/api/state')]
+        ctx = new_context(ADMIN)
+        page = open_view(ctx, '#dashboard')
+        timings = page.evaluate('''async (routes) => { const out = [];
+            for (const [i, r] of routes.entries()) { if (i === 1) await new Promise((ok) => setTimeout(ok, 1100));
+                const t = performance.now(); const res = await fetch(r, { cache: 'no-store' }); await res.text();
+                out.push([r, res.status, (performance.now() - t) / 1000]); } return out; }''', routes)
+        for route, status, seconds in timings:
+            self.assertLess(seconds, selftest.SLOW_S, f'{route} took {seconds:.1f} s')
+            if route == '/api/state':
+                self.assertEqual(status, 200)
+        ctx.close()
+
     def test_device_cards_match_the_state(self):
         """One card per device: its pill, why and action are /api/state's devices.items[].card, never a second status."""
         ctx = new_context(ADMIN)

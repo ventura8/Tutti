@@ -10,7 +10,7 @@ import subprocess
 import sys
 import urllib.request
 
-from . import config, inuse, readers
+from . import awayrun, config, inuse, readers
 
 STANDING = ['Work only inside the current directory.', 'Do not commit, push or deploy: leave your edits uncommitted for review.',
             'Do not read or print secrets (.env files, tokens, keys).',
@@ -275,6 +275,12 @@ def run(cfg, name, task, files=(), cwd=None, out=None, extra=(), log=None, reads
     env = {**worker_env(cfg), **autocompact.env_for(cfg, worker)}
     watch = autocompact.Watch(cfg, worker)
     tap = readers.UsageTap()   # a claude worker whose command prints stream-json reports the weekly usage as it works
+    away, why = awayrun.target(cfg, worker) if cwd and worker.get('away_machines') else (None, '')
+    if away:   # this computer is in use or quiet: the CLI runs on a machine where it is signed in (tutti/awayrun.py, t183)
+        try:
+            return awayrun.run(cfg, name, away, argv, cwd, out, pass_through, watch, tap, why)
+        finally:
+            readers.note_usage(cfg, name, tap)
     # the use lock: `tutti update` never replaces the program while this run uses it (tutti/inuse.py)
     with inuse.using(config.state_dir(cfg), argv[0]), \
             subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

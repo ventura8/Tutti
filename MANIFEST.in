@@ -115,6 +115,7 @@ include tests/test_audit_lows.py
 include tests/test_auth.py
 include tests/test_auto_spread.py
 include tests/test_autopilot.py
+include tests/test_awayrun.py
 include tests/test_backlog_show.py
 include tests/test_backlog_readonly_notes.py
 include tests/test_backup.py
@@ -292,6 +293,7 @@ include tutti/authdevice.py
 include tutti/authweb.py
 include tutti/autocompact.py
 include tutti/autopilot.py
+include tutti/awayrun.py
 include tutti/backlog.py
 include tutti/backup.py
 include tutti/backupcmd.py

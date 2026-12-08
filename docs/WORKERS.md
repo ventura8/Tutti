@@ -72,6 +72,16 @@ is off and why.
 
 A person installs each CLI and signs in once. Tutti never types a credential.
 
+## When this computer is in use: the CLI runs elsewhere
+
+`workers.<w>.away_machines: [nuc]` names machines where that CLI is installed and signed in. While a person uses this
+computer (keyboard or mouse within `away_idle_seconds`, default 300) or it is in `autopilot.quiet_hours`, a run goes to the
+first of them that answers its probe (`tutti/awayrun.py`, t183). The worktree is copied there with the `sync` excludes (never
+`.git`, `.env` or keys), the CLI runs in the copy with that machine's own sign-in and environment (nothing of this computer's
+environment travels), and the copy's changes come back into the worktree with the same excludes. The review, the fix rounds
+and the check then work as for a run here. When no listed machine answers, the run stays here. A copy whose changes cannot
+be fetched back fails the run, so nothing half-applied is reviewed.
+
 ## One entry point
 
 An orchestrator never starts `cursor-agent`, `codex`, `agy` or `copilot` itself: `tutti run auto "<task>" --repo <repo>`

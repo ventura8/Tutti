@@ -126,6 +126,22 @@ class Overview(unittest.TestCase):
         self.assertEqual(o['machines'], {'nuc': 81.3, 'w5090': 350.0})   # by name, and by the config's plugs
         self.assertEqual(homeassistant.overview('junk'), {'people': [], 'power_w': 0, 'top': [], 'machines': {}, 'sensors': 0})
 
+    @unittest.skipUnless(shutil.which('node'), 'node is not installed')
+    def test_machine_watt_labels_follow_the_latest_overview(self):
+        with open(os.path.join(dashboard.WEB, 'discovered.js'), encoding='utf8') as f:
+            src = f.read()
+        readings = homeassistant.overview(STATES, ['nuc', 'pi5'])['machines']
+        js = src + """
+const nodes = ['nuc', 'pi5', 'idle'].map(plugWatts => ({dataset: {plugWatts}}));
+global.document = {querySelectorAll: () => nodes};
+function labels(readings) {
+    updateHaPower(readings);
+    return nodes.map(n => n.textContent);
+}
+""" + f'console.log(JSON.stringify([labels({{...{json.dumps(readings)}, idle: 0}}), labels()]));'
+        result = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), [['81.3 W', '', '0 W'], ['', '', '']])
+
     def test_a_failed_states_read_keeps_the_card(self):
         def fetch(url, token):
             if url.endswith('/api/states'):

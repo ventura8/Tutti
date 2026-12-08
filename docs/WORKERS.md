@@ -203,6 +203,9 @@ runs a round every `update.every_hours` (24) unless `update.auto: false`, and sh
 `kind: ollama` workers need `host` (`name:port`, plain HTTP; write `https://name:port` for a TLS proxy) and `model`; optional `threads`, `num_ctx`, `machine` (to honour that machine's
 yield flag) and `tunnel`. `tutti workers` marks an ollama worker ready only when `GET /api/tags` lists its model;
 otherwise it shows `model missing: <name>` and `OLLAMA_HOST=<host> ollama pull <name>` (an untagged model means `:latest`).
+Before loading a model that is not loaded yet (`/api/ps`), a call checks the GPU's free graphics memory (`nvidia-smi`, on
+the worker's `machine` over ssh) against the model's size from `/api/tags` plus `vram_margin_mb` (default 512), and waits
+while it lacks room, up to `vram_wait` seconds (default 600), then loads anyway. No NVIDIA reading means no wait.
 
 - `tutti ask <worker> "<question>" [files]`: short answers about big inputs. Ask for short answers.
 - `tutti code <worker> <file> "<instruction>" [context files]`: rewrites one file in place.

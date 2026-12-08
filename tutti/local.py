@@ -109,12 +109,63 @@ def wait_for_preempt(cfg, worker, poll=2, sleep=time.sleep):
     return waited
 
 
+VRAM_Q = 'nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits'
+VRAM_SCRIPT = f'{VRAM_Q} 2>/dev/null || /usr/lib/wsl/lib/{VRAM_Q} 2>/dev/null'
+
+
+def free_vram_mb(machine):
+    """The most free graphics memory on one GPU of the machine, in MB (nvidia-smi), or None when there is no reading
+    (no NVIDIA GPU, no answer): then nothing is held back."""
+    try:
+        if machine:
+            done = remote.sh(machine, VRAM_SCRIPT, capture=True, timeout=20)
+        else:
+            done = subprocess.run(['bash', '-c', VRAM_SCRIPT], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    vals = [int(x) for x in (done.stdout or '').split() if x.strip().isdigit()]
+    return max(vals) if done.returncode == 0 and vals else None
+
+
+def model_need_mb(host, model):
+    """None while the model is already loaded (no new VRAM needed); else its size in MB from /api/tags, or None unknown."""
+    ps = ollama_get(host, '/api/ps') or {}
+    if any(m.get('name') == model or m.get('model') == model for m in ps.get('models') or []):
+        return None
+    tags = ollama_get(host, '/api/tags') or {}
+    size = next((m.get('size') for m in tags.get('models') or [] if model in (m.get('name'), m.get('model'))), None)
+    return int(size) // (1024 * 1024) if isinstance(size, (int, float)) and size > 0 else None
+
+
+def wait_for_vram(cfg, worker, poll=30, sleep=time.sleep, free_fn=None, need_fn=None):
+    """Before loading a model that is not loaded yet, wait while its GPU lacks the headroom (the model's size plus
+    workers.<w>.vram_margin_mb, default 512) so the load neither fails nor spills onto the CPU. Gives up waiting after
+    workers.<w>.vram_wait seconds (default 600) and loads anyway; returns the seconds waited."""
+    machine = cfg['machines'].get(worker.get('machine', ''))
+    if machine and machine.get('transport') == 'local':
+        machine = None
+    need = (need_fn or model_need_mb)(worker['host'], worker['model'])
+    if need is None:
+        return 0
+    need += int(worker.get('vram_margin_mb', 512))
+    limit, waited = float(worker.get('vram_wait', 600)), 0.0
+    while (free := (free_fn or free_vram_mb)(machine)) is not None and free < need:
+        if waited >= limit:
+            log(f'{worker["model"]} needs {need} MB of graphics memory, {free} MB free after {waited:g} s: loading anyway')
+            break
+        log(f'{worker["model"]} needs {need} MB of graphics memory, {free} MB free: waiting {poll} s for the GPU to free up')
+        sleep(poll)
+        waited += poll
+    return waited
+
+
 def generate(cfg, worker, prompt, wait=False, low_priority=False, timeout=1800, own=False):
     """One answer from the worker's model. wait=True retries forever while the host is down (for runs that must not skip).
     own=True: Tutti's own job (tutti/brain.py), which never waits for its own pre-emption marker."""
     wait_for_yield(cfg, worker)
     if not own:
         wait_for_preempt(cfg, worker)
+    wait_for_vram(cfg, worker)
     while low_priority and others_busy(cfg):
         time.sleep(5)
     options = {'temperature': worker.get('temperature', 0.1), 'num_ctx': worker.get('num_ctx', 16384)}

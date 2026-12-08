@@ -9,10 +9,12 @@
   main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is
   never touched. `tutti follow-main setup` gives the services a dedicated checkout. The Machines card shows each service's
   version and commit, and why it is stale or its update failed, with the fix.
+- The Machines card shows live watts beside each machine with a Home Assistant plug reading (t233).
 
 ### Fixed
 
 - Security status reads open pull requests through the GitHub CLI and counts a missing code-scanning analysis as zero reports (t154).
+- Failover setup copies SSH routes to the backup main. `tutti failover check` reports a mismatched route (t158).
 - Usage refresh updates local Claude weekly all-models and Fable reading files from Claude Code's structured usage response.
   Missing windows retain their original observation times.
 

@@ -183,6 +183,7 @@ include tests/test_limit_heat_e2e.py
 include tests/test_limits.py
 include tests/test_linkheal.py
 include tests/test_local_share.py
+include tests/test_local_vram.py
 include tests/test_machine_card.py
 include tests/test_max_effort.py
 include tests/test_mayrun.py
@@ -340,6 +341,7 @@ include tutti/durable.py
 include tutti/energy.py
 include tutti/failover.py
 include tutti/failovercmd.py
+include tutti/failoverroutes.py
 include tutti/fairshare.py
 include tutti/files.py
 include tutti/fill.py

@@ -674,7 +674,9 @@ function machine(m, environments = []) {
     const shards = (ui.last?.dispatch?.leases || []).filter((x) => x.name === m.name && x.why);
     if (use && use.hour !== null) stats.append(el('span', { text: `used ${tuttiPct(use.hour)} last hour · ${tuttiPct(use.day)} today` }));
     return el('li', { class: 'row', 'data-machine': m.name, 'data-roles': roleNames(m.roles) },
-        el('div', { class: 'row__name' }, m.name, el('span', { class: 'row__kind', text: `${m.transport} · ${m.host}` })),
+        el('div', { class: 'row__name' }, m.name,
+            el('span', { class: 'row__kind', 'data-plug-watts': m.name, text: machineWatts(haPower, m.name) }),
+            el('span', { class: 'row__kind', text: `${m.transport} · ${m.host}` })),
         chip(m.status, MACHINE_TONE[m.status]),
         stats,
         roleChips(m.name, m.roles, `machines.${m.name}`),   // roles.js: what it is for, each with why

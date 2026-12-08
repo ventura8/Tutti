@@ -18,6 +18,7 @@ import copy
 import json
 import os
 import re
+import sys
 import threading
 import time
 import uuid
@@ -537,7 +538,6 @@ def deliver_all(cfg, key, qs):
     deliver_chat(cfg, key, qs)
     if key != OWNER or not cfg.get('integrations'):
         return
-    import sys
     from . import integrations
     for line in integrations.send(cfg, batch_text(qs)):
         print(f'tutti: needs: {line}', file=sys.stderr)

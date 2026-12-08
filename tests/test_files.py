@@ -139,6 +139,12 @@ class SendTest(unittest.TestCase):
         _, out = self.send([self.archive], use_rsync=True)
         self.assertEqual(out[0][1], 'already there')
 
+    def test_rsync_falls_back_to_stream_when_binary_missing(self):
+        with mock.patch.object(transfer.shutil, 'which', return_value=None):
+            _, out = self.send([self.archive], use_rsync=True)
+        self.assertEqual(out[0][1], 'sent')
+        self.assertTrue(self.same('harti.zip'))
+
     def test_stream_fallback_resumes_a_partial_file(self):
         part = os.path.join(self.cache, 'harti.zip' + files.PART_SUFFIX)
         with open(self.archive, 'rb') as f:

@@ -60,6 +60,8 @@ stops it (a dropped connection, a closed laptop lid), `tutti move --to <machine>
 - every path under this computer's home (the state, the worktrees, the usage log, the autopilot repos, scripts, reading
   files) becomes the same path under the target's home: the jobs, the readers, the reviews, git and gh run on the target,
   which has the CLIs, the logins and the repositories after the move, so it keeps working while this computer is away;
+- each autopilot repo gets `url:` (its checkout's `origin`): a target where that path is missing or an empty folder clones it
+  there on the first dispatch instead of failing every attempt with "not inside a git work tree" (t177);
 - `host: {machine, me, address, port}`;
 - the same text is written to every config path the old computer had for this Tutti (e.g. a project's `tutti.config.yaml`
   inside the copied worktrees folder), so a command run anywhere on the target finds the host's config;

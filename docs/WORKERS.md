@@ -86,6 +86,8 @@ processes it finds working outside a Tutti folder.
 
 `<repo>` is a folder, or a name under `autopilot.repos` (its `path`): a bare name always uses that path, so the run works
 from a non-git cwd (MCP `delegate_task`, chat `/delegate`).
+The autopilot checks that path on the machine that dispatches: `~/...` is that machine's home; a missing or empty folder
+is cloned from `autopilot.repos.<name>.url`; otherwise the task stays queued with the fix named, and no attempt is spent.
 
 1. a worktree of `<repo>` at its HEAD, detached, at `<project.worktrees>/<delegate.prefix><id>` (or `<prefix><track>`,
    reused when it exists); the dependency folders of `ship.share` are hard-linked from the main checkout;

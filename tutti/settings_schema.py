@@ -312,7 +312,9 @@ FIELDS = {
     'autopilot.fill_room': field('Fill free room', 'Free room on the trigger accounts is filled from the repos\' TODOs, gaps and '
                              'untested files.', 'switch'),
     'autopilot.auto_review': field('Review and land results', 'A passing result is reviewed by review.fallback, then landed.', 'switch'),
-    'autopilot.repos.*.path': field('Folder', 'The repository on this computer.', 'text'),
+    'autopilot.repos.*.path': field('Folder', 'The repository on this computer (`~/...` follows each machine\'s home).', 'text'),
+    'autopilot.repos.*.url': field('Clone from', 'Where a machine without the checkout clones it from (a missing or empty '
+                                   'Folder); `tutti move` records each origin.', 'text'),
     'autopilot.repos.*.fix': field('Fix first', 'Formatters and generators run on a run\'s change before its check '
                                    '({changed:ts,js} works as in the check): style-only failures fix themselves.', 'text'),
     'autopilot.repos.*.check': field('Check', 'The repo\'s gates; a result passes only when they pass.', 'text'),

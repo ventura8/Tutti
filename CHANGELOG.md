@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Autopilot: a repository path that is not a git work tree on the dispatching machine no longer burns attempts. After a
+  `tutti move` the paths are rewritten to the target's home (`/home/<user>/Projects/tutti`) while the checkout may be
+  missing there, so every attempt on every worker ended with "is not inside a git work tree" (t177, t202). The path is
+  now resolved per machine (`config.repo_dir`: `~/...` is that machine's home); a missing or empty folder is cloned from
+  the new `autopilot.repos.<r>.url`, which `tutti move` fills from each checkout's `origin`; otherwise the task stays
+  queued with the fix named.
+
 ## 0.31.34 (2026-12-03)
 
 ### Fixed

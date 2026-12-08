@@ -64,6 +64,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = os.path.join(self.tmp.name, 'state')
+        # the configured repository is a real (empty) work tree: dispatch checks this machine has it (config.repo_dir)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', os.path.join(self.tmp.name, 'repo')], check=True, capture_output=True)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -144,7 +146,7 @@ class BacklogTest(Base):
 
     def test_seed_reads_the_repo_sources_once(self):
         repo = os.path.join(self.tmp.name, 'repo')
-        os.makedirs(os.path.join(repo, 'docs'))
+        os.makedirs(os.path.join(repo, 'docs'), exist_ok=True)
         git(repo, 'init', '-q')
         with open(os.path.join(repo, 'docs', 'FEEDBACK.md'), 'w', encoding='utf8') as f:
             f.write('- 2026-11-14 (x): the help text is wrong.\n')
@@ -1219,7 +1221,7 @@ class RoundTest(Base):
     def setUp(self):
         super().setUp()
         self.repo = os.path.join(self.tmp.name, 'repo')
-        os.makedirs(self.repo)
+        os.makedirs(self.repo, exist_ok=True)
         git(self.repo, 'init', '-q', '-b', 'main')
         git(self.repo, 'config', 'user.email', 'tester@example.invalid')
         git(self.repo, 'config', 'user.name', 'Tester')

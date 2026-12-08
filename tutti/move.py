@@ -340,8 +340,25 @@ def host_edits(raw, cfg, target, facts, src):
     host = {'machine': target, 'me': target, 'address': src['address_name'], 'port': src['port']}
     binds = (['household', 'bind'], ['dashboard', 'bind'])
     models = [(['workers', n, 'host'], f'127.0.0.1:{port}') for n, port, _here in movetools.reverse_ports(cfg)]
-    return machine_edits(cfg, target, facts, src) + models + [(['host'], host)] + \
+    return machine_edits(cfg, target, facts, src) + models + [(['host'], host)] + repo_urls(cfg) + \
         [(key, 'auto') for key in binds if _get(raw, key) not in (None, 'auto')]   # the target's own LAN and VPN addresses
+
+
+def repo_urls(cfg, run=subprocess.run):
+    """autopilot.repos.<r>.url from each checkout's origin: the move rewrites the paths to the target's home but carries
+    no checkout, so the target clones a missing one from here (config.repo_dir)."""
+    edits = []
+    for name, r in ((cfg.get('autopilot') or {}).get('repos') or {}).items():
+        if r.get('url') or not r.get('path'):
+            continue
+        try:
+            res = run(['git', '-C', config.expand(r['path']), 'remote', 'get-url', 'origin'], capture_output=True, text=True,
+                      timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if res.returncode == 0 and res.stdout.strip():
+            edits.append((['autopilot', 'repos', name, 'url'], res.stdout.strip()))
+    return edits
 
 
 def homes_moved(text, src_home, dst_home):

@@ -31,7 +31,7 @@ class SlotHeatTest(unittest.TestCase):
     def start(self, **env):
         locks = ' '.join(os.path.join(self.tmp.name, f'{i}.lock') for i in (1, 2))
         env = {**os.environ, 'SLOT_LOCKS': locks, 'MIN_FREE_GB': '0', 'SLOT_POLL': '0.1', 'THERMAL_GLOB': self.zone,
-               'NVIDIA_SMI': 'none', **env}
+               'NVIDIA_SMI': 'none', 'HWMON_ROOT': os.path.join(self.tmp.name, 'hwmon'), **env}
         p = subprocess.Popen(['bash', SLOT, 'touch', self.out], env=env, stderr=subprocess.PIPE, text=True)
         self.addCleanup(p.stderr.close)
         self.addCleanup(lambda: p.poll() is None and p.kill())
@@ -82,6 +82,22 @@ class SlotHeatTest(unittest.TestCase):
             f.write('#!/bin/sh\necho 50\n')
         self.assertTrue(self.started_within(5))
         self.assertEqual(p.wait(5), 0)
+
+    def test_a_hot_amd_gpu_holds_a_run_with_its_fraction_kept(self):
+        self.heat(40000)
+        gpu = os.path.join(self.tmp.name, 'hwmon', 'hwmon3')
+        os.makedirs(gpu)
+        with open(os.path.join(gpu, 'name'), 'w') as f:
+            f.write('amdgpu\n')
+        with open(os.path.join(gpu, 'temp1_input'), 'w') as f:
+            f.write('92700\n')                            # 92.7 C against a 92.5 C limit: above it
+        p = self.start(HEAT_STOP_C='92.5')
+        self.assertFalse(self.started_within(0.8))
+        with open(os.path.join(gpu, 'temp1_input'), 'w') as f:
+            f.write('50000\n')
+        self.assertTrue(self.started_within(5))
+        self.assertEqual(p.wait(5), 0)
+        self.assertIn('too hot: 92.7 C', p.stderr.read())
 
     def test_without_heat_limits_or_a_readable_zone_it_runs(self):
         self.start()

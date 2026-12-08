@@ -618,6 +618,16 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(pacing.parse_time(limit['at']), requested_at)
         scan.assert_called_once_with(requested_at)
 
+    def test_a_limit_found_with_a_later_reading_is_not_ordered_before_it(self):
+        with tempfile.TemporaryDirectory() as t:
+            path = os.path.join(t, 'usage.jsonl')
+            reading = {'agy-gemini': {'used': 40.0, 'resets': None}}
+            hits = [('agy-gemini', None, 'run-2:1', 'limit')]
+            written = readers.record(path, reading, hits, NOW + timedelta(seconds=5), hit_now=NOW)
+            limit = next(w for w in written if w.get('ref') == 'run-2:1')
+            self.assertEqual(pacing.parse_time(limit['at']), NOW + timedelta(seconds=5, milliseconds=1))
+            self.assertEqual(pacing.latest(pacing.read_log(path), 'agy-gemini')['used'], 100)
+
     def test_refresh_reports_as_of_completion(self):
         cfg = cfg_of(self.tmp.name, {'agy-claude': ACCOUNTS['agy-claude']})
         self.cfg = cfg

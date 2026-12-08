@@ -657,6 +657,10 @@ def record(path, readings, hits, now, hit_now=None):
             continue
         at = hit_now or now
         name = owner_by_reset(name, reset, {**last_resets(entries), **readings}, at)
+        # a limit message found in the same refresh as a reading of its account is not ordered before it: the reading was
+        # taken after the command started, the limit may have come later still, so the limit is stamped just after it (conservative)
+        batch = [pacing.parse_time(w['at']) for w in written if w['account'] == name and w.get('source') == 'reader']
+        at = max([at] + [b + timedelta(milliseconds=1) for b in batch])
         refs.add(ref)
         note = f'a limit message in {ref}' + ('' if reset else ' (no reset time in it: the window rule applies)')
         written.append(pacing.append_log(path, name, 100, at, note, resets=reset, source='limit message', ref=ref))

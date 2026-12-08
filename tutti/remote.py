@@ -729,6 +729,8 @@ def slot_prefix(machine, cpu_zone=None):
                     for k in names if heat.get(k) is not None)
     if heat.get('stop_c') is not None and heat.get('use_cpu_crit', False):
         extra += f' CPU_CRIT_MC="$({CPU_CRIT})"'
+    else:
+        extra += ' CPU_CRIT_MC=0'   # clears a value a nested Tutti command inherited from its parent job's environment
     if machine.get('household_shared'):
         extra += ' SLOT_SHARED=1'   # lock files every member's login can open (docs/HOUSEHOLD.md, shared machines)
     if cpu_zone:

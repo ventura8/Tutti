@@ -30,7 +30,7 @@ fi
 [ $# -gt 0 ] || { echo "usage: slot.sh <command...>" >&2; exit 2; }
 avail_gb() { awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo; }
 # the CPU package zone (else the hottest zone that is not ACPI, Wi-Fi, NVMe, PCH or battery; same rule as
-# tutti/remote.py ZONE_TEMP) and the hottest GPU (nvidia-smi, in WSL from /usr/lib/wsl/lib), in millidegrees;
+# tutti/remote.py ZONE_TEMP) and the hottest GPU (nvidia-smi, in WSL from /usr/lib/wsl/lib, or an AMD/Intel hwmon), in millidegrees;
 # 0 when none is readable. NVIDIA_SMI names the program (tests point it elsewhere; `none` skips it).
 sensor_temps() {
 	local t g=0 smi="${NVIDIA_SMI:-}"
@@ -41,11 +41,18 @@ sensor_temps() {
 		else if (ty !~ /acpitz|int3400|iwlwifi|wifi|nvme|pch|battery|bat[0-9]|b0d4|skin|ambient|charger/) {if (v>o) o=v}}
 		END{print (p>0?p:o)+0}')
 	if [ -z "$smi" ]; then smi=$(command -v nvidia-smi || echo /usr/lib/wsl/lib/nvidia-smi); fi
-	if [ "$smi" != none ] && [ -x "$smi" ]; then
-		g=$("$smi" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | cut -d. -f1 | sort -n | tail -n 1)
-		[[ "$g" =~ ^[0-9]+$ ]] || g=0
-	fi
-	echo "${t:-0} $((10#$g * 1000))"
+	# every GPU in millidegrees, fractions kept: nvidia-smi's degrees and the hwmon sensors of AMD and Intel GPUs (amdgpu, xe,
+	# i915), the same sources routing reads (tutti/remote.py GPU_TEMP)
+	g=$( {
+		if [ "$smi" != none ] && [ -x "$smi" ]; then
+			"$smi" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null |
+				awk '/^ *[0-9]+([.][0-9]+)? *$/{printf "%d\n", $1 * 1000}'
+		fi
+		for h in "${HWMON_ROOT:-/sys/class/hwmon}"/hwmon*; do
+			case "$(cat "$h/name" 2>/dev/null)" in amdgpu|xe|i915) cat "$h/temp1_input" 2>/dev/null;; esac
+		done
+	} | grep -E '^[0-9]+$' | sort -n | tail -n 1)
+	echo "${t:-0} ${g:-0}"
 }
 temp_c() {
 	local t g

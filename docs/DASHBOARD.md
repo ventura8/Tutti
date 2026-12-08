@@ -117,7 +117,9 @@ The **Tasks** tab (`#tasks`, t307, `tutti/tasklist.py`, `tutti/web/tasks.js`) li
 status: **Active** (running or claimed), **Queued**, **Needs a person**, **To review**, **Suggested** and **Done** (done
 and dropped, the newest 50). Each subtab keeps P0 first, then the task number; a blocked task says why. Arrow keys, Home
 and End move between subtabs. A task opens to everything it has, like a queued one on the Dashboard. Read from
-`GET /api/tasks` when the tab opens; every signed-in viewer sees it.
+`GET /api/tasks` when the tab opens; every signed-in viewer sees it. Every open task has a **Priority** picker (P0-P5,
+t308): the row moves in its subtab at once, then `POST /api/queue` `{"action": "priority"}` saves it (an admin's); a refused
+change is put back and the banner says why. The autopilot reads it at its next pick; nothing is requeued.
 
 The views are one list (`TUTTI_VIEWS` in `tutti/web/navmenu.js`): a new tab is one entry there, its menu link and its
 `<name>-view` section.

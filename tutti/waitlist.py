@@ -116,6 +116,8 @@ def act(cfg, data):
                 return 404, {'error': f'no queued scout question {tid}: it may have gone out already (refresh the page)'}
             r.update(status='dropped', why='cancelled from the dashboard')
         return 200, {'ok': True}
+    if kind == 'task' and action == 'priority':
+        return set_priority(cfg, tid, (data or {}).get('to'))
     if kind != 'task' or action not in ACTIONS:
         return 400, {'error': 'send {"kind": "task", "id": "t12", "action": "run|move|cancel|up|down", "to": "<account>"} '
                               'or {"kind": "scout", "id": "s3", "action": "cancel"}'}
@@ -136,6 +138,23 @@ def act(cfg, data):
         else:
             t['rank'] = t.get('rank', 0) + (-1 if action == 'up' else 1)
     return 200, {'ok': True, 'task': tid, 'action': action}
+
+
+PRIORITIES = ('P0', 'P1', 'P2', 'P3', 'P4', 'P5')
+
+
+def set_priority(cfg, tid, to):
+    """(status, answer) of the Tasks tab's priority picker (t308): {kind: task, id, action: priority, to: P0..P5}. Any task not
+    done or dropped; the autopilot reads it at its next pick, nothing is requeued."""
+    value = str(to or '').upper()
+    if value not in PRIORITIES:
+        return 400, {'error': f'priority: send "to": one of {", ".join(PRIORITIES)}'}
+    with backlog.locked(cfg) as d:
+        t = next((x for x in d['tasks'] if x['id'] == tid and x.get('status') not in ('done', 'dropped')), None)
+        if not t:
+            return 404, {'error': f'no open task {tid}: it may have finished (refresh the page)'}
+        t['priority'] = int(value[1])
+    return 200, {'ok': True, 'task': tid, 'action': 'priority', 'priority': value}
 
 
 def post(collector, body):

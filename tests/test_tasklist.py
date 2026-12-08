@@ -56,5 +56,32 @@ class Buckets(unittest.TestCase):
             self.assertIn(part, row)
 
 
+    @unittest.skipUnless(shutil.which('node'), 'node is not installed')
+    def test_a_priority_change_moves_the_row_at_once_and_a_refusal_puts_it_back(self):   # t308
+        with open(os.path.join(dashboard.WEB, 'tasks.js'), encoding='utf8') as f:
+            src = f.read()
+        data = {'buckets': tasklist.buckets([task('t1', priority=1), task('t2', priority=3)])}
+        js = ('function el(tag, attrs, ...kids) { return { tag, attrs: attrs || {}, kids }; }\n'
+              "const TOKEN = 'x'; const CSS = { escape: (s) => s }; const banners = [];\n"
+              'function showBanner(...a) { banners.push(a); }\n'
+              "globalThis.document = { getElementById: () => null, querySelector: () => null };\n"
+              f'{src}\nTASKS.data = {json.dumps(data)};\n'
+              "const q = TASKS.data.buckets.find((b) => b.key === 'queued');\n"
+              'let answer = { ok: true, status: 200, json: async () => ({ ok: true }) }; const sent = [];\n'
+              'globalThis.fetch = (url, o) => { sent.push(JSON.parse(o.body)); order.push(q.items.map((i) => i.id).join()); '
+              'return Promise.resolve(answer); };\nconst order = [];\n'
+              '(async () => { await setPriority(q.items[1], "P0"); const after = q.items.map((i) => i.id).join();\n'
+              'answer = { ok: false, status: 403, json: async () => ({ error: "an admin\'s" }) };\n'
+              'await setPriority(q.items[0], "P5");\n'
+              'console.log(JSON.stringify([order, after, q.items.map((i) => i.id).join(), sent[0], banners.length])); })();')
+        order, after, reverted, sent, banners = json.loads(
+            subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(order[0], 't2,t1')   # moved before the answer came back: no refresh lag
+        self.assertEqual(after, 't2,t1')
+        self.assertEqual(reverted, 't2,t1')   # the refused change is undone
+        self.assertEqual(sent, {'kind': 'task', 'id': 't2', 'action': 'priority', 'to': 'P0'})
+        self.assertEqual(banners, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

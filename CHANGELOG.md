@@ -4,6 +4,8 @@
 
 ### Added
 
+- The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
+  `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).
 - Services follow main: the dashboard (with its coordinator) and the failover round fetch origin's default branch (only from
   the configured origin) every `follow_main.minutes` and fast-forward their own checkout, then restart only that service; the
   main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is

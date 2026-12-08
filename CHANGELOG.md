@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- `/api/state` answers in milliseconds instead of 4 to 8 s on a real household: the last assembled answer is served while
+  one background thread assembles the next, and an admin's change still shows at once (t956).
+
 ### Added
 
 - The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through

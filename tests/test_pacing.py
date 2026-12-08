@@ -281,6 +281,13 @@ class AutomaticFreshnessTest(unittest.TestCase):
         fresh = self.now - timedelta(minutes=5)
         self.assertFalse(pacing.staleness('api', {**self.account, 'stale_hours': 0}, fresh, self.now)[0])
 
+    def test_inactive_account_stays_stale_but_gets_no_reminder(self):
+        old = self.now - timedelta(hours=pacing.STALE_HOURS * 30)
+        for flag in ({'enabled': False}, {'never_use': True}, {'paused': True}):
+            # still stale, so chat and conduct reject a linked never_use quota with an old reading; no reminder for it
+            self.assertEqual(pacing.staleness('retired', {**self.account, **flag}, old, self.now), (True, ''))
+        self.assertTrue(pacing.staleness('retired', self.account, old, self.now)[0])
+
 
 if __name__ == '__main__':
     unittest.main()

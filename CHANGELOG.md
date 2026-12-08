@@ -10,6 +10,8 @@
   now resolved per machine (`config.repo_dir`: `~/...` is that machine's home); a missing or empty folder is cloned from
   the new `autopilot.repos.<r>.url`, which `tutti move` fills from each checkout's `origin`; otherwise the task stays
   queued with the fix named.
+- `tutti usage`: an inactive account (`enabled: false`, `never_use: true` or paused) no longer gets a stale-reading reminder;
+  its reading still counts as stale, so a linked quota with an old reading is still refused by chat and conduct.
 
 ## 0.31.34 (2026-12-03)
 

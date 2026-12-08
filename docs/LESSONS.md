@@ -749,3 +749,8 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   and `tutti machines` refused every run, and a heat pause set at 95 C never lifted (it waited for that zone to drop under
   `cap_c`). Fix: the package zone wins, known non-CPU zones and placeholders are skipped, a stale reading is read again
   before it refuses, and a heat pause lifts after `heat.resume_after_s` under the threshold.
+
+- **A retired account must not warn forever** (2026-12-08): agy dropped the per-model `gemini-argon-wtu-weekly` bucket (Argon
+  now only shares the Gemini group's quota), so the `agy-gemini-argon` reader turned Unreadable and `tutti usage` said "the
+  last reading is 354.8 h old" for two weeks. An account that is `enabled: false`, `never_use: true` or paused takes no work,
+  so `pacing.staleness` gives its old reading no reminder (it stays stale, so a linked `never_use` quota still blocks chat and conduct); retire an account with those flags instead of deleting it.

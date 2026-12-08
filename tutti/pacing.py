@@ -181,7 +181,18 @@ def room_tasks(p, used, task_pct):
 
 
 def staleness(name, a, reading_at, now):
-    """Report missing, future-dated or old measurements, including automatically read accounts."""
+    """Report missing, future-dated or old measurements, including automatically read accounts. An inactive account keeps
+    its stale state (a linked quota still needs a current reading, chat and conduct check it) but gets no reminder."""
+    stale, remind = _staleness(name, a, reading_at, now)
+    return stale, ('' if inactive(a) else remind)
+
+
+def inactive(a):
+    """An account that takes no work (retired, off or paused): its old reading is no fault worth a reminder."""
+    return bool(a.get('never_use') or a.get('enabled') is False or a.get('paused'))
+
+
+def _staleness(name, a, reading_at, now):
     auto = automatic(name, a)
     if not auto and a.get('stale_hours') == 0:
         return False, ''   # explicit opt-out for manually maintained account reminders
@@ -336,7 +347,7 @@ def _account_state(name, a, entries, now, accounts=None, quiet_hours=None, owner
     out['projected_end'] = owner_mod.projection(out['readings'], used, now, reset)
     if out['stale']:   # an old reading says nothing about where the quota stands now: never "on pace" or "ahead" from it
         p = {**p, 'verdict': 'stale'}
-        action = out['remind'] or 'the reading is stale: refresh it'
+        action = out['remind'] or (action if inactive(a) else 'the reading is stale: refresh it')
         out['room_tasks'] = None
     return {**out, 'state': 'ok', 'used': used, 'expected': round(p['expected'], 1), 'tolerance': round(p['tolerance'], 1),
             'verdict': p['verdict'], 'action': action,

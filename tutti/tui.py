@@ -38,6 +38,14 @@ def status(word, plain=False):
     return label if plain else f'{icon} {label}'
 
 
+def links(task):
+    """t243: a task's dependency note before its title ('[blocked until t1 lands] ', '[with t2, t3] '), or ''."""
+    held = str(task.get('held') or '').split(' (')[0].split(':')[0]
+    group = task.get('group') or []
+    note = held or (f'with {", ".join(group)}' if group else '')
+    return f'[{note}] ' if note else ''
+
+
 def rows_for(view, state, ui):
     """[(text, status word or None)] of the view's list."""
     s = state or {}
@@ -54,7 +62,7 @@ def rows_for(view, state, ui):
     if view == 'tasks':
         tab = TASK_TABS[ui.get('tab', 1) % len(TASK_TABS)]
         items = [t for t in (s.get('tasks') or []) if t.get('status') == tab]
-        return [(f'{t.get("id")}  {t.get("title", "")}', tab) for t in items] or [(f'No task is {TASK_TAB_TITLES[tab].lower()}.', None)]
+        return [(f'{t.get("id")}  {links(t)}{t.get("title", "")}', tab) for t in items] or [(f'No task is {TASK_TAB_TITLES[tab].lower()}.', None)]
     if view == 'needs':
         parked = (s.get('autopilot') or {}).get('parked') or []
         return [(f'{t.get("id")}  {t.get("title", "")}: {t.get("parked") or "parked"}', 'needs-person') for t in parked] \

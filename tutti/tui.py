@@ -62,7 +62,8 @@ def rows_for(view, state, ui):
     if view == 'tasks':
         tab = TASK_TABS[ui.get('tab', 1) % len(TASK_TABS)]
         items = [t for t in (s.get('tasks') or []) if t.get('status') == tab]
-        return [(f'{t.get("id")}  {links(t)}{t.get("title", "")}', tab) for t in items] or [(f'No task is {TASK_TAB_TITLES[tab].lower()}.', None)]
+        rows = [(f'{t.get("id")}  {links(t)}{t.get("title", "")}', tab) for t in items]
+        return rows or [(f'No task is {TASK_TAB_TITLES[tab].lower()}.', None)]
     if view == 'needs':
         parked = (s.get('autopilot') or {}).get('parked') or []
         return [(f'{t.get("id")}  {t.get("title", "")}: {t.get("parked") or "parked"}', 'needs-person') for t in parked] \

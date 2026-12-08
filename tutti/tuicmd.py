@@ -34,7 +34,8 @@ def load(cfg, now=None):
         snap = collector.snapshot()
     from . import taskdeps
     every = backlog.load(cfg)['tasks']
-    held, grouped = taskdeps.holds(every), taskdeps.groups(every)   # t243: why a queued task cannot start (blocked, merged, waiting for its group)
+    # t243: why a queued task cannot start (blocked, merged, waiting for its group), and what it goes with
+    held, grouped = taskdeps.holds(every), taskdeps.groups(every)
     snap['tasks'] = [{'id': t.get('id'), 'title': t.get('title'), 'status': t.get('status'), 'held': held.get(t.get('id'), ''),
                       'group': [i for i in grouped.get(t.get('id'), []) if i != t.get('id')]}
                      for t in every if t.get('status') in tui.TASK_TABS]

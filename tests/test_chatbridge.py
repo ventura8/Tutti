@@ -111,5 +111,13 @@ class TickTest(unittest.TestCase):
             self.assertEqual(api.posts, [])
 
 
+class RedirectTest(unittest.TestCase):
+    def test_a_redirect_is_refused_so_the_token_never_travels_on(self):
+        import urllib.error
+        req = chatbridge.urllib.request.Request('https://slack.com/api/x', headers={'Authorization': 'Bearer t'})
+        with self.assertRaises(urllib.error.HTTPError):
+            chatbridge.NoRedirect().redirect_request(req, None, 302, 'Found', {}, 'https://evil.example/')
+
+
 if __name__ == '__main__':
     unittest.main()

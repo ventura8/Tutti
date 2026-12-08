@@ -14,6 +14,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -94,13 +95,22 @@ def reply_to(cfg, text, snap):
 # ---- the services
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is refused: urllib would carry the Authorization header (the bot token) to wherever it points."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f'redirect refused ({code})', headers, fp)
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def call(url, token, method='GET', body=None, opener=None, kind='slack'):
     """One API call; the parsed JSON. The token goes in the Authorization header only."""
     auth = f'Bearer {token}' if kind == 'slack' else f'Bot {token}'
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method,
                                  headers={'Authorization': auth, 'Content-Type': 'application/json; charset=utf-8'})
-    with (opener or urllib.request.urlopen)(req, timeout=TIMEOUT) as r:
+    with (opener or OPENER.open)(req, timeout=TIMEOUT) as r:
         return json.loads(r.read().decode() or 'null')
 
 

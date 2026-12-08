@@ -41,7 +41,8 @@ how often the target was here at each hour.
   - flushes its state.
 
   Then it lets go of the lock. On wake, or at the next start, the noted jobs start again. Turn this off with
-  `presence.sleep_watch: false`.
+  `presence.sleep_watch: false`. `tests/test_sleepwatch.py` covers the signal parsing, the delay budget, the lock, the
+  hand-over of each job kind and the watch loop with fake processes; a real suspend and resume is still checked by hand (t51).
 - **Learned profiles.** Each target keeps a 7 × 24 profile (hours present out of hours seen, by local weekday and hour in the target's own zone), as the
   owner's profile does. A long shard (suite `minutes` of at least `presence.long_minutes`, default 30) never goes to a
   target that usually leaves or sleeps in the hours the shard would take: its share present must stay above

@@ -148,8 +148,6 @@ def learn(readings, offset):
 def busiest(row, hours):
     """The `hours` contiguous hours (wrapping past midnight) of a day with the highest sum: the day's reserve window (the
     owner works in one stretch; a scattered peak keeps the stretch that holds most of it)."""
-    if sum(1 for x in row if x > 0) <= hours:
-        return {h for h in range(24) if row[h] > 0}
     start = max(range(24), key=lambda s: sum(row[(s + i) % 24] for i in range(hours)))
     return {(start + i) % 24 for i in range(hours)}
 

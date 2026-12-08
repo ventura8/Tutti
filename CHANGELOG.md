@@ -22,6 +22,8 @@
 
 ### Fixed
 
+- Owner hours: removing or editing one date's reserve on the dashboard no longer resets the weekly work hours, and
+  sparse learned peaks keep one contiguous reserve window (t171).
 - Device leases: `prep.lease_script` clears lapsed claims and dead runs inside the `lease.lock` critical section, so two
   concurrent requesters can no longer both win a lease (t117, t125). Telemetry: `set_consent` drops the consent cache, so a
   toggle is read at once even when the file's timestamp did not change (t125).

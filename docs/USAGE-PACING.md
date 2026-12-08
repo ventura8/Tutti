@@ -261,7 +261,7 @@ its use is higher then; on weekends, on holiday, or while away the agents work a
   "01-14"`, `rate: 1.0` points per hour; Sat-Sun nothing) until the owner accounts' readings cover 48 h on 3 weekdays;
   then each weekday seen for 12 h takes its learned row. Workers spend the same account, so each day's lower quartile
   (their even spread) is taken off before the owner's hours are learned. A learned window wider than `hours` keeps its
-  busiest `hours` contiguous hours. Days not in `schedule.days` never keep a reserve.
+  busiest `hours` contiguous hours, even when the peaks are sparse or cross midnight. Days not in `schedule.days` never keep a reserve.
 - **The reserve.** On the main agent's accounts the planner keeps the owner's expected burn for the owner hours left
   before the window's target, weekly windows across the whole week (a reset on a Wednesday keeps Monday's and Tuesday's
   hours, nothing after). On a Saturday it is the next working days' expected use that falls before the reset: none when
@@ -341,7 +341,7 @@ take the day back), the owner panel's **One day with other hours**, or `pacing.d
 points an hour. Its usual hours, and every hour outside the window, are free for the agents at full speed. A vacation that
 ends before the day (`vacation-until-2026-11-16`) hands over to it at midnight. A day's window ends by 24; hours past
 midnight are the next day's own window (`00-02`). Taking back a day the config sets keeps a null in `owner.json`. The dashboard's edits live in `owner.json`
-and win over the config's.
+and win over the config's. Removing a dated override restores that weekday’s usual reserve and preserves the weekly work hours.
 
 ## Readings that heal themselves
 

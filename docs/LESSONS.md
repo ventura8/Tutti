@@ -778,3 +778,6 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
 - **Clean up lapsed leases inside the lock** (2026-12-08). `prep.lease_script` ran `release_script` before taking `lease.lock`,
   so two concurrent requesters could race between cleanup, `others` checks and `restore_script` (t117). Fix: create the users
   folder and acquire `lease.lock` first, then run `release_script`, check `others` and write the claim before dropping the lock.
+- **Route dated owner edits before reading weekly schedule fields** (2026-12-09). The dashboard sent a one-day change and
+  a weekly change with the same `window` key, so removing a dated reserve reset the weekly hours (t171). Fix: a body with
+  `date` goes to `owner.change_date` first.

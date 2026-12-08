@@ -1,5 +1,6 @@
 # Feedback log
 
+Security status reported an authentication hint when it tried to parse the open pull-request filter as a number (t154).
 Claude weekly readings aged out after six hours when no agent updated the reading file. Usage refresh now requests both windows.
 
 Fresh quota readings appeared future-dated, and fixed CPU temperature limits refused machines below their hardware limit.

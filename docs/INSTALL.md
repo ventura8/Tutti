@@ -119,6 +119,26 @@ dashboard restarts itself onto the new code like after a release. Otherwise it r
 branch, no upstream, a diverged history) and changes nothing; at login (`--auto`) the refusal is printed but never fails the
 service. Opt out with `self_update: {enabled: false}` in the config.
 
+### Services follow main
+
+A source install's services (the dashboard with its coordinator, the failover round) follow origin's default branch by
+themselves (`follow_main`, on by default). Every `follow_main.minutes` (5) each one fetches only that branch, only from the
+checkout's own `origin` (or `follow_main.origin` when set: any other URL is refused and nothing is fetched; no tags), and
+fast-forwards; the service's code watch then restarts that service, and nothing else. A failover backup's plain copy has no
+git: whenever the main machine's commit changes, its failover round copies the code there again and stamps the commit in
+`.tutti-commit`; the backup's round reloads itself.
+
+The services must run from a **dedicated checkout**, never one agents use for feature branches. A checkout on another
+branch, with local changes or with commits origin lacks is never touched; the service keeps running and its record says why
+with the fix. `tutti follow-main setup` makes the dedicated checkout: it clones origin into `follow_main.dir`
+(`~/.tutti-service/tutti`), rewrites the dashboard's and the failover's user units to run from it, and restarts each.
+Agents' checkouts and worktrees are not touched.
+
+Each service writes what it runs to `~/.cache/tutti/services/<service>.json` (version, commit, the last result and its fix);
+the machine probe reads those files (every field checked), so the Machines card shows each service's version and commit,
+marks one whose commit is not main's newest, and shows a failed update with its reason and fix. `tutti follow-main` lists
+this machine's records, `tutti follow-main now` updates at once.
+
 `tutti self-update --stage-only` verifies the signed release and checksum, then prepares a unique private staging directory
 with the release and its own Python environment. It never changes `current` or the shared environment; the printed path
 is for inspection, not automatic activation. Staging alone does not provide uninterrupted dashboard updates. Remove an

@@ -41,6 +41,13 @@ class Power(unittest.TestCase):
         self.assertEqual(energy.parse_power(script_output(nvidia=NVIDIA))['denied'], [])
         self.assertIsNone(energy.lspci_gpu('00:1f.3 Audio device: Intel'))
 
+    def test_no_intel_hint_when_another_gpu_gave_the_power(self):
+        # t197: a laptop with an NVIDIA GPU measured by nvidia-smi and an iGPU whose intel_gpu_top is refused
+        r = energy.parse_power(script_output(nvidia=NVIDIA, intel='Failed to initialize PMU! (Permission denied)', denied='rapl'))
+        self.assertEqual(r['source'], 'nvidia-smi')
+        self.assertEqual(len(r['denied']), 1)
+        self.assertNotIn('cap_perfmon', r['denied'][0])
+
     def test_nvidia_sums_watts_and_takes_the_busiest_gpu(self):
         r = energy.parse_nvidia(NVIDIA)
         self.assertAlmostEqual(r['gpu_w'], 432.6)

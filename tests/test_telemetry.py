@@ -218,6 +218,15 @@ class Crashes(Base):
         self.assertEqual(ev['release'], f'tutti@{telemetry.__version__}')
         self.assertEqual(ev['level'], 'fatal')
 
+    def test_replacing_consent_with_the_same_timestamp_invalidates_the_cache(self):
+        path = os.path.join(self.folder, telemetry.CONSENT)
+        telemetry.set_consent(self.folder, True)
+        stamp = os.stat(path).st_mtime_ns
+        self.assertTrue(telemetry.sending(self.folder))
+        telemetry.set_consent(self.folder, False)
+        os.utime(path, ns=(stamp, stamp))
+        self.assertFalse(telemetry.sending(self.folder))
+
     def test_a_crash_is_recorded_locally_and_queued_only_with_consent(self):
         telemetry.capture_exception(*self.crash_info())
         self.assertEqual(telemetry.read_events(self.folder)[-1]['kind'], 'crash')

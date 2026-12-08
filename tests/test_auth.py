@@ -854,7 +854,9 @@ class CliTest(unittest.TestCase):
         self.assertEqual(users.get('b')['role'], 'admin')
         self.assertEqual(self.run_auth('promote', email='nobody@example.com')[0], 2)
         self.assertEqual(self.run_auth('reset-admin')[0], 2)
+        stamp = os.stat(users.path).st_mtime_ns
         self.assertEqual(self.run_auth('reset-admin', yes=True)[0], 0)
+        os.utime(users.path, ns=(stamp, stamp))
         self.assertEqual(users.all(), {})
         self.assertFalse(any(i['live'] for i in invites.Invites(config.state_dir(self.cfg)).listing()))
         rc, text = self.run_auth('users')

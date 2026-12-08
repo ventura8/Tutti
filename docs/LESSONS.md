@@ -772,3 +772,6 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   the NUC's failover ran from a plain copy last refreshed on 16 Nov. Nothing showed it. Fix: every service follows origin's
   main from its own dedicated checkout (`tutti follow-main setup`), the main refreshes the backup's copy whenever its commit
   changes, and the Machines card shows each service's version and commit with why it is stale or failed.
+
+- An atomic replacement can keep the previous file’s modification time on a work-queue runner. Include file identity when caching
+  users, sessions or telemetry consent. The regression tests preserve the timestamp explicitly (t155).

@@ -22,6 +22,8 @@
 - Failover setup copies SSH routes to the backup main. `tutti failover check` reports a mismatched route (t158).
 - Usage refresh updates local Claude weekly all-models and Fable reading files from Claude Code's structured usage response.
   Missing windows retain their original observation times.
+- Dashboard access and telemetry consent now refresh after an atomic replacement with the same timestamp.
+  Device runs stop their monitor loops and adb subprocesses together when the command exits (t155).
 
 - Windows sensors: LibreHardwareMonitor is installed at a pinned release (0.9.6, `winhelpers.LHM_VERSION`) by both winget
   and choco, so a new upstream release can no longer change the `data.json` Tutti reads without a deliberate bump (t182).

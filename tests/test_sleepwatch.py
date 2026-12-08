@@ -1,8 +1,8 @@
 """tutti/sleepwatch.py: logind's sleep and shutdown signals, the delay lock and the hand-over of running work (t106)."""
 import io
 import os
-import subprocess
 import shutil
+import subprocess
 import tempfile
 import threading
 import unittest

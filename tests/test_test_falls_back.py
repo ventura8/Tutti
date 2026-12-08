@@ -96,6 +96,16 @@ class TestFallsBack(unittest.TestCase):
             self.assertTrue(a.only)
             self.assertEqual((a.on, a.command), ('nuc', ['make']))
 
+    def test_late_flags_after_valued_options_are_read(self):
+        a = cli.late_options(argparse.Namespace(on=None, only=False, command=['--on', 'nuc', '--only', '--', 'make', '--only']))
+        self.assertTrue(a.only)
+        self.assertEqual((a.on, a.command), ('nuc', ['make', '--only']))
+
+    def test_a_command_word_ends_the_late_options(self):
+        a = cli.late_options(argparse.Namespace(on=None, only=False, command=['make', '--only']))
+        self.assertFalse(a.only)
+        self.assertEqual(a.command, ['make', '--only'])
+
 
 class TestRepoNeedsItsRunner(unittest.TestCase):
     """autopilot.repos.<repo>.runner: a desktop shell machine is unfit for that repo; the run moves on and says why."""

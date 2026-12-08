@@ -237,6 +237,7 @@ def openapi_text(text):
 
 def openapi_yaml(text):
     import yaml
+
     from . import openapi
     return yaml.safe_dump(openapi.document(text), sort_keys=True, allow_unicode=True, width=120)
 

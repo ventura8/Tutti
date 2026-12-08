@@ -1445,6 +1445,8 @@ def server(cfg, port, collector=None):
         problems = auth.network_errors(cfg)
         if problems:
             raise AuthRequired('; '.join(problems))
+    if 'organization' in cfg and not auth.enabled(cfg):
+        raise AuthRequired('organization requires staff sign-in: run tutti auth setup before starting the dashboard')
     if exposed(cfg) and not auth.enabled(cfg):
         raise AuthRequired('dashboard.bind or dashboard.origins lets others reach the dashboard, and sign-in is off: run '
                            '`tutti auth setup` first, or remove dashboard.bind and dashboard.origins to keep it on this computer')

@@ -195,6 +195,12 @@ push), `on_pr_open` (the first ask only), `on_pr_ready_to_merge` (once per commi
 are green; the merge waits for it) or `never`. Self-improvement passes the event to `tutti pr review --event open|push|ready`;
 a manual `tutti pr review` asks every reviewer not set to `never`. `review.rounds` still caps the asks per pull request.
 
+A repository named Tutti (case-insensitive) gets one security round per PR by default. Other repositories opt in.
+Admins can set `review.rounds.security` to a nonnegative count for all repos, including zero to disable it.
+Each round requests Cursor Bugbot, Greptile, CodeRabbit and a security-focused review from the configured Grok scout
+(named `grok` if present, otherwise the first scout). A failed request returns exit 1. Retrying sends the missing
+requests before starting another round. The count tracks requests accepted for delivery, not review verdicts.
+
 ## All work through Tutti
 
 Every Claude Code session in the household, and every other main agent, does its work as a Tutti task (`tutti/intake.py`,

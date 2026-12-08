@@ -41,6 +41,7 @@ SECTIONS = [
     ('autocompact', 'Autocompact', 'When a worker\'s context is compacted.', ['autocompact']),
     ('review', 'Review', '`tutti pr review`: who reviews a pull request and who steps in when no one answers.', ['review', 'review.repos']),
     ('scouts', 'Scouts', 'Helpers that are not workers (Grok Bot): questions, watches and reviews.', ['scouts']),
+    ('linear', 'Linear sync', 'Two-way sync between Tutti\'s backlog and Linear issues (docs/LINEAR.md).', ['linear']),
     ('telemetry', 'Telemetry and self-improvement', 'Crash reports and usage statistics, and the fixes they turn into.',
      ['telemetry', 'self_improve', 'ai_assist', 'welcome']),
     ('projects', 'Projects and repos', 'Your projects, their checks, shipping, delegation, tests and translation.',
@@ -452,7 +453,7 @@ FIELDS = {
                           'on_pr_ready_to_merge (once, when every other merge gate is green).', **YAML, default={}),
     'review.rounds': field('Review rounds (admin)', 'How many rounds (ask, fix the findings, ask again) each reviewer gets per pull '
                            'request: copilot, coderabbit, greptile, a scout (grok) and local (the fallback worker). 1 each by default; 0: '
-                           'not called.', **YAML, default={}),
+                           'not called. security defaults to 1 for Tutti and 0 elsewhere.', **YAML, default={}),
     'review.fallback': field('Fallback reviewers', 'Cheap workers that review when no one answers.', 'list', choices_from='workers'),
     # scouts
     'scouts.*.kind': field('Kind', 'grok-bot-webhook: Grok Bot\'s webhook routine.', 'select', choices=['grok-bot-webhook']),
@@ -637,6 +638,12 @@ FIELDS = {
     'vpn.wireguard.hub': field('WireGuard hub', 'The always-on Tutti host. Empty: the dashboard\'s computer.', 'select',
                                choices_from='machines'),
     'vpn.wireguard.endpoint': field('Hub\'s public name', 'For use away from home. Empty: its LAN address.', 'text'),
+    # Linear sync (docs/LINEAR.md)
+    'linear.enabled': field('On', 'Enable two-way sync between Tutti\'s backlog and Linear issues.', 'switch', default=False),
+    'linear.workspace': field('Workspace', 'Your Linear workspace slug.', 'text', default=''),
+    'linear.team': field('Team', 'Your Linear team key (e.g. ENG).', 'text', default=''),
+    'linear.projects': field('Projects', 'Mapping of Tutti repo name to Linear project id, slugId or name.', **YAML),
+    'linear.state_map': field('State map', 'Optional mapping of Tutti backlog status to Linear workflow state name.', **YAML),
 }
 # a Termux machine's policy fields, like a device's
 FIELDS.update({f'machines.*.{k}': v for k, v in POLICY.items()})

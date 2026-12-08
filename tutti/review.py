@@ -486,12 +486,97 @@ def hold_for_bots(cfg, repo, number, held, policy, say):
     return bool(waiting)
 
 
+def security_request(cfg, repo, number, who, gh_fn):
+    if who == 'bugbot':
+        rc, _, err = gh_fn(['pr', 'comment', str(number), '--repo', repo, '--body', 'bugbot run'])
+        return f'could not request Bugbot ({err})' if rc else ''
+    if who in BOTS:
+        return request(repo, number, who, gh_fn)
+    return security_scout(cfg, repo, number, gh_fn)
+
+
+def security_scout(cfg, repo, number, gh_fn):
+    from . import scouts, trial
+    names = cfg.get('scouts') or {}
+    name = 'grok' if 'grok' in names else next(iter(names), 'grok')
+    url = f'https://github.com/{repo}/pull/{number}'
+    task = trial.TASK.format(repo=repo, number=number, url=url, marker=scouts.REVIEW_MARKER)
+    try:
+        sc = scouts.settings(cfg, name)
+        scouts.guard(cfg, sc, None)
+        target, key = scouts.secrets(sc, None)
+        r = trial.send_review(cfg, sc, repo, number, url, task + ' Focus exclusively on security findings and mitigations.',
+                              target, key, gh_fn, scouts.post)
+    except scouts.ScoutError as e:
+        return str(e)
+    return '' if r['status'] == 'waiting' else r.get('why') or 'the scout request failed'
+
+
+def security_round(cfg, repo, number, gh_fn, say):
+    from hashlib import sha256
+
+    from . import config, transfer
+    limit = (cfg['review'].get('rounds') or {}).get('security', int(repo.rsplit('/', 1)[-1].lower() == 'tutti'))
+    if not limit:
+        return True
+    folder = os.path.join(config.state_dir(cfg), 'security-reviews')
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, sha256(f'{repo.lower()}#{number}'.encode()).hexdigest())
+    with open(path + '.lock', 'a', encoding='utf8') as lock:
+        transfer.lock_file(lock)
+        try:
+            with open(path, encoding='utf8') as f:
+                counts = json.load(f)
+        except FileNotFoundError:
+            counts = {}
+        return send_security_round(cfg, repo, number, limit, counts, path, gh_fn, say)
+
+
+def send_security_round(cfg, repo, number, limit, counts, path, gh_fn, say):
+    from . import durable
+    members = ('bugbot', *(who for who in ('greptile', 'coderabbit') if coderabbit_policy(cfg, repo, who) != 'skip'), 'scout')
+    current = min(counts.get(who, 0) for who in members)
+    if current >= limit:
+        return True
+    complete = True
+    for who in members:
+        if counts.get(who, 0) > current:
+            continue
+        why = security_request(cfg, repo, number, who, gh_fn)
+        if why:
+            say(f'review: security round {current + 1}, {who}: {why}. Check the reviewer setup and retry the review.')
+            complete = False
+        else:
+            counts[who] = current + 1
+            durable.dump_json(path, counts)
+            say(f'review: requested {who} for security round {current + 1}')
+    return complete
+
+
 def review(cfg, number, pr_repo=None, timeout_minutes=None, post=True, gh_fn=gh, say=print, event=None, **kw):
     """The whole flow. Returns 0 when a reviewer answered or the fallback review was posted, 4 while a `wait` bot is
     rate-limited, 3 when the local review has findings, 1 otherwise."""
-    r = cfg['review']
     repo = repo_of(pr_repo, gh_fn)
     since = datetime.now(timezone.utc).replace(microsecond=0)
+    requested = set()
+
+    def security_gh(args):
+        result = gh_fn(args)
+        if args[:2] == ['pr', 'comment'] and result[0] == 0:
+            requested.add(tuple(args))
+        return result
+
+    if not security_round(cfg, repo, number, security_gh, say):
+        return 1
+
+    def general_gh(args):
+        return (0, '', '') if tuple(args) in requested else gh_fn(args)
+
+    return general_review(cfg, repo, number, since, timeout_minutes, post, general_gh, say, event, kw)
+
+
+def general_review(cfg, repo, number, since, timeout_minutes, post, gh_fn, say, event, kw):
+    r = cfg['review']
     policy = {b: coderabbit_policy(cfg, repo, b) for b in BOTS}
     asked, absent, held = ask_all(cfg, repo, number, since, policy, gh_fn, say, event)
     later = [w for w in r['reviewers'] if waits_for_later(mode_of(cfg, w), event)]

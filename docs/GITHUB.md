@@ -71,3 +71,25 @@ asks for the client secret to refresh tokens, generate one and store it as the A
 into `release.json` (`github_client_secret`, public-client style like the Google device secret).
 
 Until the App exists, Connect GitHub says so and Tutti keeps using `gh`.
+
+## Private repositories on compute machines
+
+Under each machine owned by this installation, list the private GitHub repositories its jobs need.
+
+```yaml
+machines:
+  builder:
+    transport: ssh
+    host: builder.example
+    read_repos: [example-org/example-project]
+```
+
+On the main machine, sign in with a GitHub connection that can manage deploy keys on those repositories
+(repository Administration write permission). Run `tutti selfheal --once` or let the failover service run its next round.
+The target needs Git, OpenSSH, flock and a trusted github.com SSH host key. Tutti generates a separate Ed25519 key on
+the target for each repository and registers its public half with GitHub as read-only. Repeated rounds reuse that key.
+
+Use the canonical origin ending in `.git`, such as `https://github.com/example-org/example-project.git`. Git on the
+target rewrites HTTPS, scp-style SSH and ssh://git origins for that repository to its SSH identity. This applies to
+the machine account running Tutti. For a household job fetched by its owner's daemon, configure the daemon's machine.
+To withdraw access, remove the repository from the list and revoke the corresponding deploy key in GitHub Settings.

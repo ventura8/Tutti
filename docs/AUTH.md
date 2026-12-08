@@ -356,3 +356,38 @@ The household's user model can take its identity from the signed-in user. These 
 - **Plain http on loopback.** The cookie is not `Secure` there. That is acceptable on the same computer, but use
   `https://` origins for anything else.
 - **Changing the client ID.** The dashboard reads the client ID when it starts: after `tutti auth setup`, restart it.
+
+## Office and remote staff
+
+Use one coordinator and private state directory per organization. Office staff use the LAN and remote staff use the VPN.
+Configure Google sign-in as above. A business using Google Workspace can use its existing federated sign-in policy.
+Configure the roster with Google's stable subject IDs. Quote numeric IDs so YAML reads them as strings.
+
+```yaml
+organization:
+  workspace_domain: staff.example
+  members:
+    '10001': owner
+    '10002': admin
+    '10003': member
+    '10004': viewer
+  teams:
+    design:
+      members: ['10002', '10003']
+      projects: [drawing]
+      priority: 1
+      daily_runs: 20
+      max_parallel: 2
+```
+
+Each project in a team must exist under `projects`. An autopilot repo maps to that project through its existing match or
+`self_improve.autopilot_repo`. Team priority overrides project priority (zero is highest). Autopilot shares the team's
+parallel slots across those repos. Its daily budget counts recorded attempt starts, including retries and current runs,
+from midnight UTC. Omit a limit for unlimited capacity or use zero to stop new dispatches.
+
+After editing the roster, restart the dashboard. The owner can change dashboard settings. Administrators operate the
+dashboard, members use personal controls, and viewers can read and sign out. Everyone shares the organization dashboard.
+Team assignments describe staff and project ownership. The coordinator's local config controls membership.
+Both browser and device sign-in require a roster entry. If set, `workspace_domain` must match the signed hosted-domain
+claim. An invite or a matching email suffix cannot grant access. The API at `/api/auth/me` returns the signed-in person's
+`organization_role` and teams alongside the dashboard role. Household mode uses the existing approval and invite flow.

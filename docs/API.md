@@ -785,7 +785,7 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `review.repos.*.greptile` | select wait, fallback, skip, skip-when-unavailable |  | Greptile for this repo: Overrides the household policy for one owner/name. | admin |
 | `review.repos.*.coderabbit` | select wait, fallback, skip, skip-when-unavailable |  | CodeRabbit for this repo: Overrides the household policy for one owner/name. | admin |
 | `review.modes` | yaml |  | When each reviewer is asked (admin): Per reviewer (copilot, coderabbit, greptile, a scout): never, on_pr_open (the first ask only), on_new_pushes (first ask and after every push; the default) or on_pr_ready_to_merge (once, when every other merge gate is green). | admin |
-| `review.rounds` | yaml |  | Review rounds (admin): How many rounds (ask, fix the findings, ask again) each reviewer gets per pull request: copilot, coderabbit, greptile, a scout (grok) and local (the fallback worker). 1 each by default; 0: not called. | admin |
+| `review.rounds` | yaml |  | Review rounds (admin): How many rounds (ask, fix the findings, ask again) each reviewer gets per pull request: copilot, coderabbit, greptile, a scout (grok) and local (the fallback worker). 1 each by default; 0: not called. security defaults to 1 for Tutti and 0 elsewhere. | admin |
 | `review.fallback` | list |  | Fallback reviewers: Cheap workers that review when no one answers. | admin |
 | `scouts.*.kind` | select grok-bot-webhook |  | Kind: grok-bot-webhook: Grok Bot's webhook routine. | admin |
 | `scouts.*.url_env` | text |  | URL variable: The environment variable that holds the webhook URL (set by `tutti scout setup`). | admin |
@@ -914,6 +914,11 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `vpn.wireguard.subnet` | text | `auto` | WireGuard subnet: auto: a free private /24, never 100.64.0.0/10. | admin |
 | `vpn.wireguard.hub` | select |  | WireGuard hub: The always-on Tutti host. Empty: the dashboard's computer. | admin |
 | `vpn.wireguard.endpoint` | text |  | Hub's public name: For use away from home. Empty: its LAN address. | admin |
+| `linear.enabled` | switch | `False` | On: Enable two-way sync between Tutti's backlog and Linear issues. | admin |
+| `linear.workspace` | text |  | Workspace: Your Linear workspace slug. | admin |
+| `linear.team` | text |  | Team: Your Linear team key (e.g. ENG). | admin |
+| `linear.projects` | yaml |  | Projects: Mapping of Tutti repo name to Linear project id, slugId or name. | admin |
+| `linear.state_map` | yaml |  | State map: Optional mapping of Tutti backlog status to Linear workflow state name. | admin |
 | `machines.*.policy.min_battery` | number (%) | `50 (Termux)` | Lowest battery: A run starts only above this charge. | admin |
 | `machines.*.policy.require_charging` | switch | `False` | Only while charging: A run starts only while the device charges. | admin |
 | `machines.*.policy.max_battery_c` | number (°C) | `40 (Termux)` | Hottest battery: No new run at or above this battery temperature. | admin |
@@ -1784,6 +1789,14 @@ usage: tutti workq [-h] [{status,tick}]
 | --- | --- | --- |
 | `action {status,tick}` |  | `status` |
 
+### `tutti detect`
+
+list GPUs and NPUs on every machine, largest known GPU memory first
+
+```text
+usage: tutti detect [-h]
+```
+
 ### `tutti fleet`
 
 the household's local models as workers: every machine's Ollama, its models, their kinds, speed and hardware (docs/FLEET.md)
@@ -1866,6 +1879,21 @@ usage: tutti github [-h] [{status,connect,disconnect,manifest}]
 | Argument | What it does | Default |
 | --- | --- | --- |
 | `action {status,connect,disconnect,manifest}` |  | `status` |
+
+### `tutti linear`
+
+two-way sync between Tutti's backlog and Linear issues (docs/LINEAR.md): status or sync
+
+```text
+usage: tutti linear [-h] [--repo REPO] [--dry-run] [--json] [{status,sync}]
+```
+
+| Argument | What it does | Default |
+| --- | --- | --- |
+| `action {status,sync}` |  | `status` |
+| `--repo` | sync: limit sync to one configured repo name |  |
+| `--dry-run` | sync: show planned changes without writing to Linear or the backlog |  |
+| `--json` | sync: print the sync summary as JSON |  |
 
 ### `tutti report`
 

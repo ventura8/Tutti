@@ -366,8 +366,16 @@ def save(cfg, data):
 
 def refresh(cfg, readings, now):
     """After each probe: the machines' models and hardware stored; new or removed models change the workers at the next load."""
+    from . import power
     data = read_state(cfg)
     data['machines'] = entries(cfg, readings, now, data.get('machines'))
+    benches = power.read(cfg)
+    for name, machine in data['machines'].items():
+        devices = benches.get(name, {}).get('accelerators', [])
+        for kind in ('gpu', 'npu'):
+            names = [d['name'] for d in devices if d['kind'] == kind]
+            if names:
+                machine[kind] = ', '.join(names)
     data['speeds'] = speeds(cfg, now)
     save(cfg, data)
     return data

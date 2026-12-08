@@ -124,6 +124,10 @@ class VerifyTest(unittest.TestCase):
         who = self.check(token(KEY, claims(nonce='n1')), nonce='n1')
         self.assertEqual((who['sub'], who['email']), ('s1', 'a@example.com'))
 
+    def test_workspace_domain_comes_from_the_signed_hosted_domain_claim(self):
+        self.assertNotIn('workspace_domain', self.check(token(KEY, claims(email='user@staff.example'))))
+        self.assertEqual(self.check(token(KEY, claims(hd='staff.example')))['workspace_domain'], 'staff.example')
+
     def test_bad_signature_is_refused(self):
         other = token(OTHER, claims())
         with self.assertRaisesRegex(auth.TokenError, 'bad signature'):

@@ -328,7 +328,10 @@ def _claims(claims, client, now, nonce):
         raise TokenError('the sign-in was started in another tab or page: reload the page and sign in again')
     if not isinstance(claims.get('sub'), str) or not claims['sub'] or claims.get('email_verified') is not True:
         raise TokenError('the Google account has no verified e-mail address')
-    return {'sub': claims['sub'], 'email': str(claims.get('email') or ''), 'name': str(claims.get('name') or '')[:80]}
+    identity = {'sub': claims['sub'], 'email': str(claims.get('email') or ''), 'name': str(claims.get('name') or '')[:80]}
+    if isinstance(claims.get('hd'), str):
+        identity['workspace_domain'] = claims['hd'].lower()
+    return identity
 
 
 # ---- users and roles
@@ -532,10 +535,13 @@ class Sessions:
             _write(self.path, data)
             self._cache, self._mtime = data, _mtime(self.path)
 
-    def create(self, sub):
+    def create(self, sub, workspace_domain=None):
         """(cookie id, csrf token) of a new session for `sub`."""
         sid, csrf, now = secrets.token_urlsafe(32), secrets.token_urlsafe(24), int(self.clock())
-        self._change(lambda d: d.__setitem__(_sid_key(sid), {'sub': sub, 'csrf': csrf, 'created': now, 'expires': now + self.ttl}))
+        session = {'sub': sub, 'csrf': csrf, 'created': now, 'expires': now + self.ttl}
+        if workspace_domain:
+            session['workspace_domain'] = workspace_domain
+        self._change(lambda d: d.__setitem__(_sid_key(sid), session))
         return sid, csrf
 
     def get(self, sid):

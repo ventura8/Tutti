@@ -73,6 +73,13 @@ class DepbotsTest(unittest.TestCase):
         self.assertEqual(traversal['sources'], ['cursor', 'greptile'])         # one finding reported twice is one task
         self.assertEqual(scan['problems'], [])
 
+    def test_bot_pr_requires_the_configured_identity_and_branch(self):
+        for login in ('app/dependabot', 'dependabot[bot]'):
+            self.assertEqual(depbots.classify_pr({**PRS[0], 'author': {'login': login}}, S['bots']), 'dependabot')
+        for login in ('dependabot', 'someone'):
+            self.assertIsNone(depbots.classify_pr({**PRS[0], 'author': {'login': login}}, S['bots']))
+        self.assertIsNone(depbots.classify_pr({**PRS[0], 'headRefName': 'feature'}, S['bots']))
+
     def test_connected_pr_list_uses_cli_json(self):
         raw = """[{"author":{"is_bot":true,"login":"app/dependabot"},"headRefName":"dependabot/pip/example-2",
                   "labels":[],"number":17,"statusCheckRollup":[],"title":"Bump example from 1 to 2",

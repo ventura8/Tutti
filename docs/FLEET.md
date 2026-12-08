@@ -349,3 +349,19 @@ it is resumed. A heat pause is still probed, so it clears by itself once the mac
 
 After each `tutti test` on a WSL machine, orphaned `wsl.exe` whose command line names Tutti's helper and whose parent is
 gone (a dropped ssh) are stopped on the Windows side: they keep WSL running. Other `wsl.exe` are never touched.
+
+## Accelerator inventory
+
+Run `tutti detect` for JSON grouped by physical machine. GPUs appear first, ordered by largest reported memory
+in MiB, followed by NPUs. IDs distinguish two cards of the same model. A null memory value means the probe
+could not read dedicated memory. An empty device list means the probe completed without finding a supported device.
+An unreachable machine has an error entry and the command exits nonzero after reporting the other machines.
+
+A suite can request `roles: [gpu]` or `roles: [npu]` to dispatch only to machines with the requested processor.
+Run `tutti machines --roles --refresh` to update the cached roles after a hardware change.
+
+On Linux the probe reads DRM cards and accelerator devices from sysfs, identifies devices using PCI names
+when available, and merges NVIDIA and ROCm readings by PCI address. It also checks Qualcomm compute DSPs
+in remoteproc. Windows and WSL use Windows video controllers and present PnP devices through PowerShell.
+The periodic machine benchmark records this inventory and uses the largest individual GPU memory and NPU
+presence in the existing dispatch score. The fleet lists the detected devices beside the models on each host. The model server controls which devices execute inference.

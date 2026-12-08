@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 
-from . import castroles, lanmedia
+from . import accelerators, castroles, lanmedia
 
 ROLES = {
     'cast-sender': 'sends to a Cast receiver (Chrome, Chromium, the desktop sender, an Android phone)',
@@ -26,6 +26,8 @@ ROLES = {
     'emulator-host': 'runs Android emulators (an SDK emulator and at least one AVD)',
     'chrome-browser': 'the household browser machine (Claude in Chrome, browser.machine)',
     'docker-host': 'runs containers (Playwright images, quality images)',
+    'gpu': 'a detected graphics processor',
+    'npu': 'a detected neural processing unit',
     'gpu-ai': 'local models on a GPU (Ollama, VRAM)',
     'build-machine': 'heavy builds and test runs (many cores, much memory)',
     'ui-desktop': 'an interactive desktop for UI suites',
@@ -55,7 +57,7 @@ ip link show wg0 > /dev/null 2>&1 && echo wg=1
 h nvidia-smi && nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2> /dev/null | head -1 | sed 's/^/vram_mb=/'
 pgrep -x 'Xorg|Xwayland|gnome-shell|xfce4-session|kwin_wayland|plasmashell|cinnamon|mate-session' > /dev/null 2>&1 && echo desktop=1
 [ "$(uname -s)" = Darwin ] && echo desktop=1
-''' + castroles.MACHINE_PROBE + '\n'
+''' + castroles.MACHINE_PROBE + '\n' + accelerators.PROBE
 
 FILE, EVERY = 'roles-machines.json', 86400
 DETECTED = 'detected: '
@@ -127,7 +129,9 @@ def _hw_roles(f):
 def detect_machine(text):
     """{role: why} from MACHINE_PROBE's answer."""
     f = parse(text)
-    return {**_os_roles(f), **_tool_roles(f), **_hw_roles(f)}
+    found = accelerators.inventory(text)
+    hardware = {kind: DETECTED + ', '.join(d['name'] for d in found if d['kind'] == kind) for kind in {d['kind'] for d in found}}
+    return {**_os_roles(f), **_tool_roles(f), **_hw_roles(f), **hardware}
 
 
 def from_config(cfg, name, m):

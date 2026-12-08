@@ -17,6 +17,11 @@ SLOT = os.path.join(os.path.dirname(__file__), '..', 'scripts', 'slot.sh')
 NAMES = ('TUTTI_SLOT_CPUS', 'PLAYWRIGHT_WORKERS', 'VITEST_MAX_THREADS', 'VITEST_MIN_THREADS', 'MAKEFLAGS')
 
 
+def slot_environment():
+    """Synthetic machine inputs must not inherit the enclosing Tutti worker's heat or slot policy."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(('SLOT_', 'HEAT_'))}
+
+
 def evaluate(machine, env=None, now=None, temp_c=None, zone='UTC'):
     """Run scripts/slot.sh the way remote.run() does, with a fake lock folder, a fake thermal file and a fake clock, and print
     the variables the command sees: no machine is touched."""
@@ -28,7 +33,7 @@ def evaluate(machine, env=None, now=None, temp_c=None, zone='UTC'):
         prefix = remote.slot_prefix({**machine, 'min_free_gb': 0, 'lock_prefix': '/tmp/x-'}, zone)
         words = dict(w.split('=', 1) for w in shlex.split(prefix))
         words.pop('SLOT_LOCKS')
-        e = {**os.environ, **words, 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0',
+        e = {**slot_environment(), **words, 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0',
              'THERMAL_GLOB': thermal, 'NVIDIA_SMI': 'none', **(env or {})}
         for n in NAMES:
             if n not in (env or {}):
@@ -112,7 +117,7 @@ class SlotBudgetTest(unittest.TestCase):
                 f.write('50000\n')
             words = dict(w.split('=', 1) for w in shlex.split(remote.slot_prefix({**m, 'min_free_gb': 0, 'lock_prefix': '/tmp/x-'}, 'UTC')))
             words.pop('SLOT_LOCKS')
-            e = {**os.environ, **words, 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0',
+            e = {**slot_environment(), **words, 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0',
                  'THERMAL_GLOB': thermal, 'NVIDIA_SMI': 'none', 'SLOT_POLL': '0.2'}
             e.pop('TUTTI_SLOT_CPUS', None)
             holder = subprocess.Popen(['bash', SLOT, 'sleep', '2'], env=e)

@@ -231,18 +231,28 @@ def save_one(cfg, name, bench, now):
 
 def measure(machine, run=subprocess.run, timeout=60):
     """The benchmark on the machine (here, or over its ssh): a bench dict or None."""
-    from . import remote
-    if machine.get('transport') == 'local':
-        argv = ['bash', '-c', BENCH_SCRIPT]
-    elif machine.get('transport') == 'ssh' and machine.get('host'):
-        argv = [*remote.SSH, *remote.QUICK, machine['host'], BENCH_SCRIPT]
-    else:
+    from . import accelerators, remote
+    transport = machine.get('transport')
+    if transport != 'local' and (transport not in ('ssh', 'wsl') or not machine.get('host')):
         return None
+    argv = remote.argv(machine, BENCH_SCRIPT + '\n' + accelerators.PROBE, remote.QUICK)
     try:
         r = run(argv, capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
-    return parse_bench(r.stdout)
+    return _hardware_bench(r.stdout)
+
+
+def _hardware_bench(text):
+    from . import accelerators
+    bench = parse_bench(text)
+    if bench and '== end' in text.splitlines():
+        devices = accelerators.inventory(text)
+        bench['accelerators'] = devices
+        memory = max((d['memory_mib'] or 0 for d in devices if d['kind'] == 'gpu'), default=0)
+        bench['vram_gb'] = max(bench['vram_gb'], memory / 1024)
+        bench['npu'] |= any(d['kind'] == 'npu' for d in devices)
+    return bench
 
 
 def days(cfg):

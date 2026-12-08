@@ -1,4 +1,5 @@
 """`tutti connect` against fake home folders: merge, idempotency, undo, other servers kept; the MCP server's tools and roles."""
+import errno
 import io
 import json
 import os
@@ -298,7 +299,8 @@ class McpServerTest(unittest.TestCase):
     def test_http_on_an_address_this_computer_lacks_says_so(self):
         err = io.StringIO()
         a = mock.Mock(http=0, bind='10.255.255.254')
-        with mock.patch.object(mcpserver.netpolicy, 'check', return_value=['10.255.255.254']), mock.patch('sys.stderr', err):
+        failure = OSError(errno.EADDRNOTAVAIL, 'Cannot assign requested address')
+        with mock.patch.object(mcpserver.httpguard.CappedServer, 'server_bind', side_effect=failure), mock.patch('sys.stderr', err):
             self.assertEqual(mcpserver.cmd(self.cfg, a), 2)
         self.assertIn('cannot listen on 10.255.255.254', err.getvalue())
 

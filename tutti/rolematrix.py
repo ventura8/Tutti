@@ -5,7 +5,7 @@ Pure: the config, the daily probe's facts (<state>/roles-machines.json, kept by 
 rows out. A machine never probed says so and how to probe it."""
 from . import roles
 
-MACHINE_ROLES = ('main', 'backup-main', 'chrome-browser', 'build-machine', 'gpu-ai', 'docker-host', 'linux-test-runner',
+MACHINE_ROLES = ('main', 'backup-main', 'chrome-browser', 'build-machine', 'gpu', 'npu', 'gpu-ai', 'docker-host', 'linux-test-runner',
                  'windows-test-runner', 'macos-test-runner', 'android-test-runner', 'emulator-host', 'ios-webkit-runner',
                  'ui-desktop', 'cast-sender', 'vpn-node')
 API = '/api/role-matrix'
@@ -20,6 +20,8 @@ def _why_not(role, f, name):
         'backup-main': ('failover.backup names another machine', f'set failover.backup to {name} on Settings'),
         'chrome-browser': ('browser.machine names another machine', f'set browser.machine to {name} on Settings'),
         'build-machine': (f'{cores:.0f} cores and {mem:.0f} GB; a build machine needs 8 cores and 16 GB', ''),
+        'gpu': ('the hardware probe found no GPU', ''),
+        'npu': ('the hardware probe found no NPU', ''),
         'gpu-ai': ('no GPU with 6 GB and no Ollama', 'install Ollama (https://ollama.com/download); a GPU with 6 GB or more runs '
                                                     'the bigger models'),
         'docker-host': ('docker is not installed', 'install Docker Engine (https://docs.docker.com/engine/install/)'),

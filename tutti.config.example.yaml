@@ -341,6 +341,7 @@ review:
   greptile: wait
   # repos: {octo/my-app: {coderabbit: fallback, greptile: skip}}   # a per-repo override
   # rounds per pull request (ask, fix the findings, ask again), per reviewer; 1 each by default, 0: not called (admin only)
+  # security: one round per Tutti PR by default, zero elsewhere. An explicit count applies to all repos.
   # rounds: {coderabbit: 1, greptile: 1, copilot: 1, grok: 1, local: 1}
 
 # `tutti conduct`: another agent as the main (conductor) agent; who takes over when its quota is in panic (docs/CONDUCT.md)
@@ -443,3 +444,12 @@ decisional:
   purposes: [unblock, triage, scout, needs, welcome, routing]
 # Welcome back (docs/WELCOME.md): a summary of what happened while you were away; on for every user, each may turn it off
 welcome: {enabled: true}
+
+# Linear two-way backlog sync (docs/LINEAR.md): map repo names to Linear projects; API key goes in ~/.config/tutti/linear.env
+# as TUTTI_LINEAR_KEY=... (mode 600), never here.
+# linear:
+#   enabled: false
+#   workspace: example
+#   team: EX
+#   projects: {my-app: P-EX-1}
+#   state_map: {}

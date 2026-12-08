@@ -4,8 +4,9 @@ import copy
 import json
 import tempfile
 import unittest
+from unittest import mock
 
-from tutti import backlog, config, depbots
+from tutti import backlog, config, depbots, github, review
 
 S = config.DEFAULTS['depbots']
 PRS = [
@@ -72,12 +73,37 @@ class DepbotsTest(unittest.TestCase):
         self.assertEqual(traversal['sources'], ['cursor', 'greptile'])         # one finding reported twice is one task
         self.assertEqual(scan['problems'], [])
 
+    def test_connected_pr_list_uses_cli_json(self):
+        raw = """[{"author":{"is_bot":true,"login":"app/dependabot"},"headRefName":"dependabot/pip/example-2",
+                  "labels":[],"number":17,"statusCheckRollup":[],"title":"Bump example from 1 to 2",
+                  "url":"https://github.com/o/r/pull/17"}]"""
+        cli = mock.Mock(return_value=github.Done(0, raw))
+
+        def gh(args):
+            if args[0] == 'pr':
+                return review.gh(args, run=lambda argv, **kw: github.run(argv, fallback=cli, **kw))
+            return 0, '[]', ''
+
+        with mock.patch.object(github, 'token_for', return_value=('test', 'household')):
+            scan = depbots.read_repo('o/r', S, gh)
+        cli.assert_called_once_with(['gh', 'pr', 'list', '-R', 'o/r', '--state', 'open', '--limit', '500', '--json',
+                                     'number,title,headRefName,author,url,labels,statusCheckRollup'],
+                                    cwd=None, input=None, capture_output=True, text=True)
+        self.assertEqual(scan['problems'], [])
+        self.assertEqual(scan['prs'][0]['number'], 17)
+
     def test_unreadable_alerts_name_the_fix(self):
         scan = depbots.read_repo('o/r', S, fake_gh({'dependabot': 'HTTP 403: Dependabot alerts are disabled',
                                                    'code-scanning': 'HTTP 404: no analysis found'}))
         self.assertEqual(len(scan['problems']), 1)
         self.assertIn('https://github.com/o/r/settings/security_analysis', scan['problems'][0])
         self.assertFalse(scan['code_scanning'])
+        self.assertIn('code-scanning', scan['read'])
+
+    def test_unknown_404_keeps_code_scanning_unread(self):
+        scan = depbots.read_repo('o/r', S, fake_gh({'code-scanning': 'HTTP 404: Not Found'}, prs=[], dep=[]))
+        self.assertNotIn('code-scanning', scan['read'])
+        self.assertIn('HTTP 404', scan['problems'][0])
 
     def test_tasks_group_trivial_and_drop_when_gone(self):
         with tempfile.TemporaryDirectory() as d:
@@ -147,6 +173,7 @@ class PartialReadTest(unittest.TestCase):
         scan = depbots.read_repo('o/r', S, broken)
         self.assertNotIn('prs', scan['read'])
         self.assertIn('unreadable', scan['problems'][0])
+        self.assertNotIn('auth', scan['problems'][0])
         tidy = [{'user': {'login': 'cursor[bot]'}, 'body': 'A high-level note on the CVE-2026-2 handling', 'position': 1}]
         self.assertEqual(depbots.from_comments(tidy, S['scanners'])[0]['severity'], 2)   # "high-level" is not a label
         pr = {'title': 'Update the README', 'headRefName': 'cursor/update-readme', 'author': {'login': 'cursor[bot]'}}

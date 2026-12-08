@@ -517,16 +517,16 @@ def _pr(c, verb, f, pos, cwd):
         repo = f.get('--repo') or repo_of_worktree(cwd)
         return pr_create(c, repo, f.get('--head'), f.get('--base'), f.get('--title') or '', f.get('--body') or '',
                          bool(f.get('--draft'))) + '\n'
+    if verb == 'view' and f.get('--json') == 'state':
+        return pr_state(c, *_target(f, pos, cwd)) + '\n'
+    if verb not in {'ready', 'merge'}:
+        raise NotCovered(verb)
     repo, number = _target(f, pos, cwd)
     if verb == 'ready':
         pr_ready(c, repo, number)
         return ''
-    if verb == 'merge':
-        _merge(c, repo, number, f)
-        return ''
-    if verb == 'view' and f.get('--json') == 'state':
-        return pr_state(c, repo, number) + '\n'
-    raise NotCovered(verb)
+    _merge(c, repo, number, f)
+    return ''
 
 
 def _api_call(c, args, cwd, stdin):

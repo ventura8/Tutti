@@ -101,12 +101,14 @@ include tests/fixtures/sigstore/SHA256SUMS
 include tests/fixtures/sigstore/forged.sigstore.json
 include tests/fixtures/sigstore/gh-verify-v0.5.2.json
 include tests/run.py
+include tests/test_a11y_js.py
 include tests/test_absence.py
 include tests/test_agentsview.py
 include tests/test_agy_guide_reads.py
 include tests/test_aiassist.py
 include tests/test_apibudget.py
 include tests/test_apidoc.py
+include tests/test_app_js.py
 include tests/test_architecture_doc.py
 include tests/test_artifact.py
 include tests/test_audit_lows.py
@@ -155,10 +157,12 @@ include tests/test_fairshare.py
 include tests/test_files.py
 include tests/test_fill.py
 include tests/test_fleet.py
+include tests/test_followmain.py
 include tests/test_github.py
 include tests/test_grokpatch.py
 include tests/test_groksetup.py
 include tests/test_heat_cap_start.py
+include tests/test_helper_bookmarklet.py
 include tests/test_helper_parse.py
 include tests/test_hhjobs.py
 include tests/test_homeassistant.py
@@ -243,6 +247,7 @@ include tests/test_slot_holders.py
 include tests/test_slotcpus.py
 include tests/test_strangers.py
 include tests/test_subagents.py
+include tests/test_sw_js.py
 include tests/test_taskdeps.py
 include tests/test_taskdetail.py
 include tests/test_tasketa.py
@@ -338,6 +343,7 @@ include tutti/fairshare.py
 include tutti/files.py
 include tutti/fill.py
 include tutti/fleet.py
+include tutti/followmain.py
 include tutti/github.py
 include tutti/githubcmd.py
 include tutti/grokpatch.py

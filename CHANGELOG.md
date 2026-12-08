@@ -4,9 +4,16 @@
 
 ### Added
 
+- Services follow main: the dashboard (with its coordinator) and the failover round fetch origin's default branch (only from
+  the configured origin) every `follow_main.minutes` and fast-forward their own checkout, then restart only that service; the
+  main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is
+  never touched. `tutti follow-main setup` gives the services a dedicated checkout. The Machines card shows each service's
+  version and commit, and why it is stale or its update failed, with the fix.
 - The Machines card shows live watts beside each machine with a Home Assistant plug reading (t233).
 
 ### Fixed
+
+- Security status reads open pull requests through the GitHub CLI and counts a missing code-scanning analysis as zero reports (t154).
 
 - Usage: a stale reading no longer offers work through the planner. The owner's account (Claude) and the 5 h windows
   under a weekly limit (agy) took their Do line and task count from the plan, which ignored `stale`: Claude showed 0 % with

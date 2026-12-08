@@ -755,6 +755,8 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `backup.keep` | number | `14` | Backups kept: The newest ones kept; older ones are deleted after a verified backup. | admin |
 | `backup.every_hours` | number | `24` | Back up every: Hours between backups (24: daily). | admin |
 | `self_update.enabled` | switch | `True` | Tutti updates itself: At login and daily: the newest checksummed release. | admin |
+| `follow_main.enabled` | switch | `True` | Services follow main: Each service fast-forwards its own checkout to origin's main and restarts onto it. | admin |
+| `follow_main.minutes` | number | `5` | Check main every: Minutes between fetches of origin's main. | admin |
 | `update.auto` | switch | `True` | Update by itself: Daily from the dashboard. | admin |
 | `update.every_hours` | number (hours) | `24` | Every: How often worker CLIs are updated. | admin |
 | `update.packages` | list |  | npm packages: Worker CLIs installed with npm. | admin |
@@ -938,6 +940,7 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `failover.runs_days` | int | `14` | (no Settings line: see tutti.config.example.yaml) | admin |
 | `failover.log_mb` | int | `2` | (no Settings line: see tutti.config.example.yaml) | admin |
 | `failover.junk_days` | int | `3` | (no Settings line: see tutti.config.example.yaml) | admin |
+| `follow_main.dir` | str | `~/.tutti-service/tutti` | (no Settings line: see tutti.config.example.yaml) | admin |
 | `household.member_shell` | bool | `False` | (no Settings line: see tutti.config.example.yaml) | each user (own value) or an admin |
 | `household.job_timeout_seconds` | int | `3600` | (no Settings line: see tutti.config.example.yaml) | each user (own value) or an admin |
 | `dispatch.requeue_cooldown_minutes` | int | `10` | (no Settings line: see tutti.config.example.yaml) | admin |
@@ -1015,6 +1018,18 @@ usage: tutti setup [-h] [--yes] [--ask] [--no-service] [--join JOIN] [--no-conne
 | `--join` | then join a household with this invite (what a new member's install line passes) |  |
 | `--no-connect` | do not connect the agents found to Tutti's MCP server (`tutti connect --all`) |  |
 | `--from-dashboard` | run by the dashboard's Set up card: the login service is enabled for the next login, not started next to that dashboard |  |
+
+### `tutti follow-main`
+
+Tutti's services follow origin's main: status, now (fetch and fast-forward), setup (a dedicated checkout for the services)
+
+```text
+usage: tutti follow-main [-h] [{status,now,setup}]
+```
+
+| Argument | What it does | Default |
+| --- | --- | --- |
+| `action {status,now,setup}` |  | `status` |
 
 ### `tutti self-update`
 

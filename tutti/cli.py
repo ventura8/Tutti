@@ -1393,12 +1393,35 @@ def _dashboard_daily_restart(collector):
         return False
 
 
+def cmd_follow_main(cfg, a):
+    """`tutti follow-main [status|now|setup]` (docs/INSTALL.md, *Services follow main*)."""
+    from . import followmain
+    if a.action == 'setup':
+        return followmain.setup(cfg, config.ROOT)
+    if a.action == 'now':
+        res = followmain.follow(config.ROOT, cfg)
+        print(f'{res["state"]}: {res["message"]}' + (f'. Fix: {res["fix"]}' if res['fix'] else ''))
+        return 1 if res['state'] == 'failed' else 0
+    folder = followmain.records_dir()
+    names = sorted(n for n in os.listdir(folder) if n.endswith('.json')) if os.path.isdir(folder) else []
+    if not names:
+        print(f'no Tutti service has written a record in {folder} yet (each writes one every follow_main.minutes)')
+    for n in names:
+        with open(os.path.join(folder, n), encoding='utf8') as f:
+            r = followmain.parse_line('V ' + f.read(4000).replace('\n', ''))
+        if r:
+            print(f'{r["service"]}: {r["version"]} {r["commit"][:12] or "(no commit)"} {r["state"]}: {r["message"]}'
+                  + (f'. Fix: {r["fix"]}' if r['fix'] else ''))
+    return 0
+
+
 def _serve_dashboard(cfg, a, collector, httpd):
-    from . import coordinator, install, netpolicy  # household coordinator rides with the dashboard
+    from . import coordinator, followmain, install, netpolicy  # household coordinator rides with the dashboard
     if not a.no_probe:
         collector.start()
     install.start_daily(cfg, collector.stop, remote.ROOT, lambda: _dashboard_daily_restart(collector))
     install.start_code_watch(collector.stop, config.ROOT, lambda: _dashboard_daily_restart(collector))   # new code: restart
+    followmain.start(cfg, collector.stop, config.ROOT, 'dashboard')   # main moved: fast-forward; the code watch restarts
     install.start_version_watch(collector.stop, remote.ROOT, lambda: _dashboard_daily_restart(collector))   # new release: restart
     install.start_selftest(collector.stop, lambda: dashboard.self_test(collector))   # t241: the live self-test
     if (cfg.get('backup') or {}).get('enabled', True):   # t246: the daily backup, verified (docs/BACKUP.md)
@@ -2127,6 +2150,9 @@ def parser():
                                                                                'server (`tutti connect --all`)')
     s.add_argument('--from-dashboard', action='store_true', help='run by the dashboard\'s Set up card: the login service is '
                                                                  'enabled for the next login, not started next to that dashboard')
+    s = add('follow-main', cmd_follow_main, 'Tutti\'s services follow origin\'s main: status, now (fetch and fast-forward), '
+            'setup (a dedicated checkout for the services)')
+    s.add_argument('action', nargs='?', default='status', choices=['status', 'now', 'setup'])
     s = add('self-update', cmd_self_update, 'install the newest signed and checksummed release of Tutti (release installs)')
     s.add_argument('--insecure-skip-verify', action='store_true',
                    help='offline only: install without checking the release\'s Sigstore signature (a loud warning; never with --auto)')

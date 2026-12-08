@@ -233,6 +233,7 @@ def machine_state(m, p, rank, now=None, idle_s=None, quiet_hours=None):
             'min_free_gb': m['min_free_gb'], 'temp_c': p.temp if p.reachable else None, 'heat': m.get('heat'),
             'cpu_crit_c': p.cpu_crit_c,
             'gpu_temp_c': p.gpu_temp if p.reachable else None, 'temp_note': p.temp_note if p.reachable else '',
+            'services': list(getattr(p, 'services', []) or []) if p.reachable else [],
             'containers': list(getattr(p, 'containers', []) or []), 'readings': getattr(p, 'readings', None),
             'owner_paused': m.get('paused'), 'use_pct': pct, 'use_why': pct_why, 'limit': m.get('limit'),
             'limited': share.limited(m, now) is not None, 'zone': getattr(p, 'zone', '') if p.reachable else '',
@@ -262,7 +263,9 @@ def machines_state(cfg, probe_fn, stored_fn=None):
         out['stored'] = stored_fn(m) if stored_fn and p.reachable else None
         return out
     with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
-        return list(pool.map(one, names))
+        # each service's commit against main's newest: stale code shows on the Machines card
+        from . import followmain
+        return followmain.annotate(list(pool.map(one, names)))
 
 
 # ---- workers

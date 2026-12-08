@@ -155,6 +155,7 @@ include tests/test_fairshare.py
 include tests/test_files.py
 include tests/test_fill.py
 include tests/test_fleet.py
+include tests/test_followmain.py
 include tests/test_github.py
 include tests/test_grokpatch.py
 include tests/test_groksetup.py
@@ -338,6 +339,7 @@ include tutti/fairshare.py
 include tutti/files.py
 include tutti/fill.py
 include tutti/fleet.py
+include tutti/followmain.py
 include tutti/github.py
 include tutti/githubcmd.py
 include tutti/grokpatch.py

@@ -639,6 +639,16 @@ function slotText(m) {
     return `${m.free} of ${plural(m.slots, 'slot')} free${held}`;
 }
 
+// Tutti's own services on the machine (tutti/followmain.py): version and commit, and why one is behind main or failed to update
+function serviceBits(services) {
+    if (!services || !services.length) return null;
+    return el('ul', { class: 'row__services', 'aria-label': 'Tutti services' }, ...services.map((s) => {
+        const bad = s.state === 'failed' || s.state === 'off' || s.stale || s.old;
+        return el('li', { class: 'row__note', 'data-service': s.service, 'data-tone': bad ? 'warn' : undefined, role: bad ? 'status' : undefined,
+            text: `${s.service} ${s.version || '?'} · ${(s.commit || 'no commit').slice(0, 12)}: ${s.why || s.message || ''}` });
+    }));
+}
+
 function machine(m, environments = []) {
     const stats = el('div', { class: 'row__stats' }, pips(m), el('span', { title: `Slots: ${m.slots_why || ''}`, text: slotText(m) }));
     if (m.load !== null) {
@@ -669,6 +679,7 @@ function machine(m, environments = []) {
         stats,
         roleChips(m.name, m.roles, `machines.${m.name}`),   // roles.js: what it is for, each with why
         presenceBits(m.presence),   // controls.js: Here / Away since 18:40 (left with its owner), today's strip
+        serviceBits(m.services),   // which Tutti code runs there, and whether it follows main
         hygieneBits(m.name),   // hygiene.js: its yield flag's owner and age, free space, WSL, the week's clean-up
         el('p', { class: 'row__note', text: m.status === 'paused' ? 'Yield flag is up: Tutti sends it nothing new until it is lowered.' : m.reason }),
         m.link ? el('p', { class: 'row__note', 'data-link': '', role: 'status', text: m.link }) : null,

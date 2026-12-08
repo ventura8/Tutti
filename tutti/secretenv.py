@@ -13,7 +13,8 @@ from . import config
 FILES = ('grok.env', 'home-assistant.env', 'linear.env')   # each secret's own file, mode 600
 SECRET_RX = re.compile(r'(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN|AUTH)', re.I)
 KEEP = {'TUTTI_GROK_URL'}           # set by the same file; a webhook URL carries its routine id, treat it as secret too
-OWNED = {'TUTTI_GROK_KEY', 'TUTTI_GROK_URL', 'TUTTI_LINEAR_KEY'}   # plus every name a secret file holds; never a run's own TUTTI_BROWSER_TOKEN
+# plus every name a secret file holds; never a run's own TUTTI_BROWSER_TOKEN
+OWNED = {'TUTTI_GROK_KEY', 'TUTTI_GROK_URL', 'TUTTI_LINEAR_KEY'}
 MASK = '****'
 
 

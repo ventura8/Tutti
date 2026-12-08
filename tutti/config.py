@@ -490,6 +490,8 @@ def _heat_errors(name, heat):
         v = heat.get(k)
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 150):
             errs.append(f'machines.{name}.heat.{k} is {v!r}: use degrees C, for example 85')
+    if not isinstance(heat.get('use_cpu_crit', False), bool):
+        errs.append(f'machines.{name}.heat.use_cpu_crit: use true to opt in to the sensor limit or false (default) for fixed stop_c')
     slots = heat.get('hot_slots', 1)
     if isinstance(slots, bool) or not isinstance(slots, int) or slots < 1:
         errs.append(f'machines.{name}.heat.hot_slots is {slots!r}: use a whole number, 1 or more')

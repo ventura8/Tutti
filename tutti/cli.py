@@ -721,7 +721,12 @@ def cmd_usage(cfg, a):
             say(f'usage: tutti usage log <account> <percent> [--resets <ISO time>]; the accounts are {names}')
             return 2
         pacing.append_log(path, a.account, float(a.percent), now, a.note, resets=a.resets)
+    return usage_report(cfg, path, a.at)
+
+
+def usage_report(cfg, path, at):
     entries = pacing.read_log(path)
+    now = pacing.parse_time(at) if at else datetime.now(timezone.utc)
     states = state.usage_state(cfg, now)['accounts']   # the owner's reserve and the scouts, as the dashboard shows them
     print(pacing.report(cfg['accounts'], entries, now, cfg['autopilot'].get('quiet_hours'), states))
     for name, acc in cfg['accounts'].items():

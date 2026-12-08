@@ -1,5 +1,10 @@
 # Lessons
 
+- Usage observations can arrive during refresh. Compare their timestamps with the report time after collection.
+- `scripts/check.sh`'s smoke read the owner's real config home: on a laptop with a household login, `household status` asked
+  the live coordinator and failed with "not a household coordinator" on every change (it showed as a base failure, and the
+  run summary named an unrelated failover line). The smoke now gets its own `XDG_CONFIG_HOME`.
+
 - **Moving or replacing a focused node blurs it** (2026-11-30): the dashboard's card layout re-appended every card at boot
   and the polls rebuild the cards, so a keyboard user's focus fell to `<body>`; a `<details>` opened in the same task as a
   render came back closed because `toggle` fires a task later. The Esc browser test failed once in CI and 11 of 30 times
@@ -758,3 +763,5 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   owner path (`plan_alone`) and the weekly-limit path (`bind`) set the room and the Do line again from their plan. A Claude
   reading 140 h old, rolled to 0 % at its reset, read "spend: about 2 tasks" while the true week stood at 45 %. Fix: both
   planner paths keep the stale reminder and offer nothing; a test per path.
+- `heat.use_cpu_crit` stays opt-in and the fixed `stop_c` (98 °C) the default (2026-12-08): a full-load crash on the PC was under investigation when the
+  sensor limit landed. It was later traced to NVIDIA's display driver (`nvlddmkm.sys` 621.40, a kernel stack overflow), not to heat; raising the limit stays opt-in only.

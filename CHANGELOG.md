@@ -20,6 +20,9 @@
   a regression test runs it with an empty PATH and no process allowed.
 - `tutti backlog`: every `--note` is saved, whatever the action (`note`, `accept`, `done`, `rm`, `priority`, `claim`,
   `release`, `retry`), a note is kept on a running task too, and the reply says how many notes were saved.
+- Usage refresh evaluates readings after collection, so an observation made during refresh appears current.
+- Linux machines with a CPU critical sensor can opt in with `heat.use_cpu_crit: true` to use its limit minus 2 °C for CPU admission,
+  with `heat.stop_c` as the floor. The default stays the fixed `stop_c` (raising the limit toward the critical temperature is opt-in only).
 
 ## 0.31.34 (2026-12-03)
 

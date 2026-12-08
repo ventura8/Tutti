@@ -2,10 +2,11 @@
 import os
 import subprocess
 import unittest
+from pathlib import Path
 
 import tmpdirs
 
-from tutti import remote
+from tutti import controls, mayrun, remote, routing
 
 
 class HeatCapAtStart(unittest.TestCase):
@@ -49,6 +50,47 @@ class HeatCapAtStart(unittest.TestCase):
             env = {'PATH': os.environ['PATH'], 'THERMAL_GLOB': self.zones(specs)}
             out = subprocess.run(['bash', '-c', f'echo {expr}'], capture_output=True, text=True, env=env)
             self.assertEqual(out.stdout.strip(), want, specs)
+
+    def test_cpu_critical_probe_and_stop_threshold(self):
+        root = Path(tmpdirs.mkdtemp())
+        for i, (driver, values) in enumerate([('amdgpu', ['60000']), ('coretemp', ['bad', '107000']), ('k10temp', ['105000'])]):
+            chip = root / f'hwmon{i}'
+            chip.mkdir()
+            (chip / 'name').write_text(driver)
+            for channel, value in enumerate(values):
+                (chip / f'temp{channel}_crit').write_text(value + '\n')
+        critical = subprocess.check_output(['sh', '-c', remote.CPU_CRIT], env={**os.environ, 'HWMON_ROOT': str(root)}, text=True)
+        probe = routing.parse_probe(f'1 0 2 0 102000 80 - - - {critical}')
+        machine = {'heat': {'stop_c': 92}}
+        self.assertEqual(probe.cpu_crit_c, 105)
+        self.assertIn('92 C or more', routing.heat_unfit(machine, probe))   # the fixed stop is the default
+        machine['heat']['use_cpu_crit'] = True
+        self.assertEqual(routing.heat_unfit(machine, probe), '')
+        probe.temp = 103
+        self.assertIn('103 C or more', routing.heat_unfit(machine, probe))
+        probe.gpu_temp = 95
+        self.assertIn('GPU 95 C', routing.heat_unfit(machine, probe))
+        probe.gpu_temp = None
+        machine['heat']['use_cpu_crit'] = False
+        self.assertIn('92 C or more', routing.heat_unfit(machine, probe))
+        machine['heat'] = {'stop_c': 104, 'use_cpu_crit': True}
+        self.assertEqual(routing.heat_unfit(machine, probe), '')
+
+    def test_guard_watchdog_and_may_run_share_the_sensor_limit(self):
+        machine = {'name': 'builder', 'heat': {'stop_c': 92, 'resume_after_s': 0, 'use_cpu_crit': True}}
+        machines = {'builder': machine}
+        row = {'temp_c': 103, 'cpu_crit_c': 105}
+        probes = {'builder': row}
+        self.assertTrue(controls.heat_guard(machines, probes, 10, cool={}))
+        row['temp_c'] = 102
+        fresh = routing.Probe(reachable=True, free=1, temp=102, cpu_crit_c=105, read_at=11)
+        self.assertEqual(mayrun.pick(machines, ['builder'], lambda _: fresh, {}, '', 11)[0], 'builder')
+        self.assertTrue(controls.heat_guard(machines, probes, 11, cool={}))
+        self.assertNotIn('paused', machine)
+        self.assertEqual(controls.watchdog_round({'machines': machines}, probes, lambda *_: self.fail('unexpected throttle')), [])
+        row['gpu_temp_c'] = 92
+        self.assertTrue(controls.heat_guard(machines, probes, 12, cool={}))
+        self.assertIn('GPU', machine['paused']['note'])
 
     def test_resume_after_s_is_validated(self):
         from tutti import config

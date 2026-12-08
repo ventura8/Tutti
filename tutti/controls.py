@@ -243,32 +243,38 @@ def heat_pause(paused):
     return by == 'heat' or by.endswith('(heat)')
 
 
-def _hottest_of(probe):
-    """(temp_c, which) from a routing.Probe, a machine_state row, or None."""
-    if probe is None:
-        return None, ''
-    if hasattr(probe, 'hottest'):
-        if getattr(probe, 'reachable', True) is False:
-            return None, ''
-        return probe.hottest()
+def _sensors(probe):
+    """CPU, GPU and CPU critical temperatures from a probe or its dashboard row."""
     if isinstance(probe, dict):
-        if probe.get('status') == 'unreachable':
-            return None, ''
-        cpu, gpu = probe.get('temp_c'), probe.get('gpu_temp_c')
-        temps = [(cpu, 'CPU'), (gpu, 'GPU')]
-        hot = max((t for t in temps if t[0] is not None), default=(None, ''), key=lambda x: x[0] if x[0] is not None else -1)
-        return hot
-    return None, ''
+        if probe.get('status') != 'unreachable':
+            return probe.get('temp_c'), probe.get('gpu_temp_c'), probe.get('cpu_crit_c')
+    elif probe is not None and probe.reachable:
+        return probe.temp, probe.gpu_temp, probe.cpu_crit_c
+    return None, None, None
 
 
 HEAT_RESUME_S = 120   # a heat pause lifts once the machine stayed under heat.cap_c this long (heat.resume_after_s)
 _cool_since = {}      # machine -> when it first read under cap_c while heat-paused (the dashboard's process keeps it)
 
 
-def resume_limit(machine):
-    """The temperature a heat pause lifts under: heat.cap_c, else heat.stop_c (a null cap_c falls back too), or None."""
+def stop_reading(machine, probe):
+    """Choose the sensor closest to its own stop threshold."""
     heat = machine.get('heat') or {}
-    return heat['cap_c'] if heat.get('cap_c') is not None else heat.get('stop_c')
+    floor = heat.get('stop_c')
+    if floor is None:
+        return None, '', None
+    cpu, gpu, crit = _sensors(probe)
+    limit = max(floor, (crit or 0) - 2) if heat.get('use_cpu_crit', False) else floor
+    readings = ((cpu, 'CPU', limit), (gpu, 'GPU', floor))
+    return max((r for r in readings if r[0] is not None), key=lambda r: r[0] - r[2], default=(None, '', None))
+
+
+def resume_reading(machine, probe):
+    cap = (machine.get('heat') or {}).get('cap_c')
+    if cap is None:
+        return stop_reading(machine, probe)
+    cpu, gpu, _ = _sensors(probe)
+    return max(((t, label, cap) for t, label in ((cpu, 'CPU'), (gpu, 'GPU')) if t is not None), default=(None, '', None))
 
 
 def heat_guard(machines, probes, now, cool=None):
@@ -280,34 +286,36 @@ def heat_guard(machines, probes, now, cool=None):
     cool = _cool_since if cool is None else cool
     done = []
     for name, m in (machines or {}).items():
-        heat = m.get('heat') or {}
-        stop = heat.get('stop_c')
-        if stop is None:
-            continue
-        t, which = _hottest_of((probes or {}).get(name))
-        if t is None:
-            cool.pop(name, None)   # no reading: the cool spell is not proved, start it again
-            continue
-        paused = m.get('paused') or {}
-        if t >= stop:
-            cool.pop(name, None)
-            if paused and not heat_pause(paused):
-                continue   # owner or blocked hours: leave alone
-            note = f'{which} {t:.0f} C >= stop_c {stop:g}: no new work until it cools'
-            if heat_pause(paused) and paused.get('note') == note:
-                continue
-            m['paused'] = {'by': 'heat', 'at': now, 'note': note}
-            done.append(f'machine:{name}: paused for heat ({which} {t:.0f} C)')
-        else:
-            note = _cooling(m, name, t, which, now, cool)
-            done += [note] if note else []
+        probe = (probes or {}).get(name)
+        note = _guard_machine(m, name, probe, now, cool)
+        if note:
+            done.append(note)
     return done
 
 
-def _cooling(m, name, t, which, now, cool):
+def _guard_machine(m, name, probe, now, cool):
+    if (m.get('heat') or {}).get('stop_c') is None:
+        return ''
+    t, which, stop = stop_reading(m, probe)
+    if t is None:
+        cool.pop(name, None)
+        return ''
+    if t < stop:
+        return _cooling(m, name, *resume_reading(m, probe), now, cool)
+    cool.pop(name, None)
+    paused = m.get('paused') or {}
+    if paused and not heat_pause(paused):
+        return ''
+    note = f'{which} {t:.0f} C >= stop_c {stop:g}: no new work until it cools'
+    if paused.get('note') == note:
+        return ''
+    m['paused'] = {'by': 'heat', 'at': now, 'note': note}
+    return f'machine:{name}: paused for heat ({which} {t:.0f} C)'
+
+
+def _cooling(m, name, t, which, limit, now, cool):
     """Lifts `m`'s heat pause once it stayed under its resume threshold long enough; the note, or ''."""
     heat = m.get('heat') or {}
-    limit = resume_limit(m)
     if not heat_pause(m.get('paused')) or t >= limit:
         cool.pop(name, None)
         return ''
@@ -365,7 +373,9 @@ def watchdog_round(cfg, probes, run_fn):
     """For each machine at or above heat.stop_c: run its watchdog_script there (run_fn(machine, script)). Notes of what ran."""
     notes = []
     for name, m in (cfg.get('machines') or {}).items():
-        t, which = _hottest_of((probes or {}).get(name))
+        t, which, stop = stop_reading(m, (probes or {}).get(name))
+        if stop is None or t < stop:
+            continue
         script = watchdog_script(m, t)
         if not script:
             continue

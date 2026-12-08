@@ -412,6 +412,11 @@ ZONE_TEMP = ('t=$(for f in ${THERMAL_GLOB:-/sys/class/thermal/thermal_zone*/temp
              f'awk {ZONE_AWK}); ')
 
 
+CPU_CRIT = ('for h in "${HWMON_ROOT:-/sys/class/hwmon}"/hwmon*; do case "$(cat "$h/name" 2>/dev/null)" in '
+            'coretemp|k10temp) cat "$h"/temp*_crit 2>/dev/null;; esac; done | '
+            "awk '/^[0-9]+$/ && $1 > 2000 && $1 <= 125000 {if (!m || $1+0<m) m=$1+0} END {print m+0}'")
+
+
 def probe_script(machine):
     y = home_path(machine['yield_file'])
     locks = ' '.join(shlex.quote(p) for p in lock_files(machine))
@@ -430,7 +435,8 @@ def probe_script(machine):
             'm=$(awk \'/MemAvailable/{printf "%.1f", $2/1048576}\' /proc/meminfo 2>/dev/null); '
             f'{IDLE}'
             f'{DISK}'
-            f'echo "$n $(cut -d" " -f1 /proc/loadavg 2>/dev/null || echo 0) $(nproc) $y ${{t:-0}} ${{g:--}} ${{m:--}} ${{i:--}} ${{d:--}}"')
+            f'echo "$n $(cut -d" " -f1 /proc/loadavg 2>/dev/null || echo 0) $(nproc) $y ${{t:-0}} ${{g:--}} ${{m:--}} ${{i:--}} ${{d:--}} '
+            f'$({CPU_CRIT})"')
 
 
 # The least free space in GB on the disks work fills: the home disk and a WSL machine's Windows C: (/mnt/c); `-` when unreadable.
@@ -719,7 +725,12 @@ def slot_prefix(machine, cpu_zone=None):
     locks = shlex.quote(' '.join(lock_files(machine)))
     heat = machine.get('heat') or {}
     names = {'stop_c': 'HEAT_STOP_C', 'cap_c': 'HEAT_CAP_C', 'hot_slots': 'HOT_SLOTS'}
-    extra = ''.join(f' {names[k]}={int(float(heat[k]))}' for k in names if heat.get(k) is not None)
+    extra = ''.join(f' {names[k]}={heat[k]:g}' if k == 'stop_c' else f' {names[k]}={int(float(heat[k]))}'
+                    for k in names if heat.get(k) is not None)
+    if heat.get('stop_c') is not None and heat.get('use_cpu_crit', False):
+        extra += f' CPU_CRIT_MC="$({CPU_CRIT})"'
+    else:
+        extra += ' CPU_CRIT_MC=0'   # clears a value a nested Tutti command inherited from its parent job's environment
     if machine.get('household_shared'):
         extra += ' SLOT_SHARED=1'   # lock files every member's login can open (docs/HOUSEHOLD.md, shared machines)
     if cpu_zone:

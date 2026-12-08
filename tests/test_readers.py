@@ -12,7 +12,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from tutti import autopilot, browserusage, cli, codexusage, config, dashboard, pacing, readers, routing, state, workers
+from tutti import autopilot, browserusage, claudeusage, cli, codexusage, config, dashboard, pacing, readers, routing, state, workers
 
 # These tests read times in UTC: the host's detected zone is pinned so they pass anywhere (tests/test_tz.py covers zones)
 _PIN = mock.patch('tutti.tz.host_zone', return_value='UTC')
@@ -55,6 +55,50 @@ def cfg_of(folder, accounts=None, workers_=None):
     cfg = config.normalise(raw)
     cfg['_path'] = os.path.join(folder, 'tutti.config.yaml')
     return cfg
+
+
+class ClaudeRefreshTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, 'usage.json')
+        accounts = dict.fromkeys(('claude', 'claude-fable'), {'reading_file': self.path})
+        self.reader = readers.Readers(cfg_of(folder.name, accounts), clock=NOW.timestamp)
+        self.row = {'utilization': 41, 'resets_at': '2026-01-11T03:00:00+03:00'}
+        self.limits = {'seven_day': self.row, 'limits': [], 'model_scoped': [{'display_name': 'Fable', **self.row, 'utilization': 0}]}
+
+    def refresh(self):
+        reply = {'request_id': 'tutti-usage', 'subtype': 'success', 'response': {'rate_limits': self.limits}}
+        output = json.dumps({'type': 'control_response', 'response': reply})
+        with mock.patch('tutti.claudeusage.subprocess.run', return_value=mock.Mock(stdout=output)) as run:
+            found = self.reader.read_all(NOW, force=True)
+            self.reader.read_all(NOW)
+        run.assert_called_once()
+        self.assertEqual(json.loads(run.call_args.kwargs['input']), claudeusage.REQUEST)
+        return found
+
+    def rows(self):
+        with open(self.path, encoding='utf8') as stream:
+            return json.load(stream)
+
+    def test_one_control_request_writes_both_weekly_windows(self):
+        self.assertEqual(self.refresh(), {})
+        rows = self.rows()
+        self.assertEqual(rows['claude'], {'used': 41, 'at': NOW.isoformat(), 'resets': '2026-01-11T00:00:00+00:00'})
+        self.assertEqual(rows['claude-fable']['used'], 0)
+
+    def test_missing_model_and_cached_answer_keep_prior_observations(self):
+        old = {'used': 23, 'at': '2026-01-03T00:00:00Z'}
+        with open(self.path, 'w', encoding='utf8') as stream:
+            json.dump({'claude-fable': old}, stream)
+        self.limits['model_scoped'] = []
+        self.assertIn('claude-fable', self.refresh())
+        before = self.rows()
+        self.assertEqual(before['claude-fable'], old)
+        del self.limits['limits']
+        del self.limits['model_scoped']
+        self.assertIn('claude', self.refresh())
+        self.assertEqual(self.rows(), before)
 
 
 class ParseTest(unittest.TestCase):

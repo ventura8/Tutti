@@ -306,6 +306,7 @@ include tutti/chat.py
 include tutti/chatctl.py
 include tutti/chatrun.py
 include tutti/claudework.py
+include tutti/claudeusage.py
 include tutti/cli.py
 include tutti/clientmode.py
 include tutti/codexusage.py

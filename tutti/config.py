@@ -922,6 +922,8 @@ def _account_source_errors(name, a):
     url = a.get('usage_url')
     if url is not None and (not isinstance(url, str) or not url.startswith('https://')):
         errs.append(f'{key}.usage_url is {url!r}: give the https:// address of the provider\'s usage page')
+    if 'claude_usage_bucket' in a and a['claude_usage_bucket'] not in ('seven_day', 'fable'):
+        errs.append(f'{key}.claude_usage_bucket is invalid: select seven_day or fable')
     if 'plan' in a:   # a reader this version cannot read is skipped with a warning (lenient), never an error
         errs += _command_errors(f'{key}.plan', a['plan'], 'field')
     return errs + _match_errors(key, a.get('match'))

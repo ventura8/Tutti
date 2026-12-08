@@ -167,12 +167,10 @@ def problem(kind, slug, err):
     if kind == 'dependabot' and ('403' in e or 'disabled' in e or 'not authorized' in e):
         return (f'{slug}: Dependabot alerts cannot be read: turn them on at https://github.com/{slug}/settings/security_analysis '
                 '(Dependabot alerts), and if they are on, give gh the security_events scope: `gh auth refresh -s security_events`')
-    if kind == 'code-scanning' and ('no analysis' in e or '404' in e or 'not enabled' in e):
-        return ''   # no code scanning set up is not a fault; the dashboard links the setup page
     if kind == 'code-scanning' and '403' in e:
         return (f'{slug}: code-scanning alerts cannot be read: `gh auth refresh -s security_events`, or turn code scanning on at '
                 f'https://github.com/{slug}/security/code-scanning/setup')
-    return f'{slug}: reading {kind} failed ({(err or "no output")[:160]}): `gh auth status` shows whether gh is signed in'
+    return f'{slug}: reading {kind} failed ({(err or "no output")[:160]}): retry with `tutti security scan`'
 
 
 def _api(gh_fn, path, pages=None):
@@ -217,16 +215,23 @@ def open_comments(slug, prs, gh_fn, most=30):
     return out, complete, ''
 
 
+def _read_alert_source(out, slug, kind, parse, gh_fn):
+    items, err = _api(gh_fn, f'repos/{slug}/{kind}/alerts?state=open&per_page=100')
+    if items is None:
+        if kind == 'code-scanning' and any(msg in err.lower() for msg in ('no analysis found', 'not enabled')):
+            out['read'].append(kind)
+        else:
+            out['problems'].append(problem(kind, slug, err))
+        return
+    out['read'].append(kind)
+    out['alerts'] += parse(items, slug)
+    if kind == 'code-scanning':
+        out['code_scanning'] = True
+
+
 def _read_alerts(out, slug, s, gh_fn, prs):
-    for kind, path, parse in (('dependabot', f'repos/{slug}/dependabot/alerts?state=open&per_page=100', from_dependabot),
-                              ('code-scanning', f'repos/{slug}/code-scanning/alerts?state=open&per_page=100', from_code_scanning)):
-        items, err = _api(gh_fn, path)
-        if items is None:
-            out['problems'] += [p for p in [problem(kind, slug, err)] if p]
-            continue
-        out['read'].append(kind)
-        out['alerts'] += parse(items, slug)
-    out['code_scanning'] = 'code-scanning' in out['read']
+    for kind, parse in (('dependabot', from_dependabot), ('code-scanning', from_code_scanning)):
+        _read_alert_source(out, slug, kind, parse, gh_fn)
     if 'prs' not in out['read']:
         return   # no inventory of open pull requests: their comments are unread, never "none"
     items, complete, err = open_comments(slug, prs, gh_fn)
@@ -280,8 +285,7 @@ def gather(cfg, now, gh_fn=gh, run=subprocess.run, force=False):
             found[name] = {'slug': slug, 'started': time.time(), **read_repo(slug, settings(cfg), gh_fn)}
         except (OSError, ValueError, KeyError, TypeError) as exc:   # one bad repo never stops the others
             found[name] = {'slug': slug, 'prs': [], 'alerts': [], 'code_scanning': False, 'read': [],
-                           'problems': [f'{slug}: reading it failed ({type(exc).__name__}: {exc}): `tutti security scan` again; '
-                                        'if it repeats, `gh auth status`']}
+                           'problems': [f'{slug}: reading it failed ({type(exc).__name__}: {exc}): retry with `tutti security scan`']}
     return found
 
 

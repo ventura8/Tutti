@@ -1,5 +1,7 @@
 # Feedback log
 
+Security status reported an authentication hint when it tried to parse the open pull-request filter as a number (t154).
+
 Fresh quota readings appeared future-dated, and fixed CPU temperature limits refused machines below their hardware limit.
 
 An unresponsive local model probe must not restart a server on a busy or unobserved host (t301).

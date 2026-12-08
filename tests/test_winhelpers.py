@@ -1,5 +1,7 @@
 """Windows helpers: presence from the console session's own input, and LibreHardwareMonitor's CPU reading."""
+import base64
 import json
+import re
 import unittest
 from unittest import mock
 
@@ -91,6 +93,10 @@ class WinHelpersTest(unittest.TestCase):
         self.assertTrue(sent[0][1].startswith('iex ') and sent[0][1].count('\n') == 1)
         self.assertIn('Tutti sensors', winhelpers.SETUP)
         self.assertIn('key="listenerIp" value="127.0.0.1"', winhelpers.LHM_CONFIG)   # the sensor server is never on the LAN
+        script = base64.b64decode(re.search(r"FromBase64String\('([^']+)'", sent[0][1]).group(1)).decode()
+        self.assertNotIn('__LHMVER__', script)   # t182: both installers are pinned to one known release
+        self.assertIn(f'LibreHardwareMonitor.LibreHardwareMonitor -e --version {winhelpers.LHM_VERSION} ', script)
+        self.assertIn(f'choco install librehardwaremonitor --version {winhelpers.LHM_VERSION} ', script)
         failing = mock.Mock(return_value=mock.Mock(returncode=1))
         self.assertIsNone(winhelpers.ensure({'name': 'y', 'host': 'h'}, run=failing, clock=lambda: 10_000))
         self.assertIsNone(winhelpers.ensure({'name': 'y', 'host': 'h'}, run=failing, clock=lambda: 10_000 + winhelpers.RETRY))

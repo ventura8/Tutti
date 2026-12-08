@@ -301,7 +301,7 @@ person frees space (docs/SELFHEAL.md, *Yield flags, disks and clean-up*).
   and the dashboard show both. WSL has no thermal zones, so a WSL machine's CPU is read from Windows over its plain ssh
   (every 2 minutes at most): LibreHardwareMonitor's `data.json` on 127.0.0.1:8085 (CPU Tctl or Package temperature and
   package power), else WMI (Open/LibreHardwareMonitor) or the ACPI thermal zone. Tutti installs LibreHardwareMonitor
-  itself (`tutti/winhelpers.py`: winget, else choco) and starts it minimised at logon through a scheduled task with highest
+  itself (`tutti/winhelpers.py`: winget, else choco, both pinned to `LHM_VERSION`, each checking the installer's hash) and starts it minimised at logon through a scheduled task with highest
   privileges, created once from the elevated ssh session: no prompt, no person. The same setup starts a hidden presence
   helper in the console session (GetLastInputInfo and the lock state into `%LOCALAPPDATA%\tutti\idle.txt`), because
   `query user` reports a console session's IDLE TIME as `none` however long it sat untouched. A desktop's ACPI zone is often a fixed placeholder (about 17 C): a value under 20 C or

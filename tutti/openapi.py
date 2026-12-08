@@ -51,15 +51,29 @@ HH_TAG = 'Household coordinator (port 4778)'
 HH_ERRORS = {'401': {'description': 'unsigned or wrong signature'}, '409': {'description': 'a refused change, or a standing-by main'},
              '413': {'description': 'over 64 KB'}, '503': {'description': 'not a coordinator'}}
 DASH_ERRORS = {'401': {'description': 'not signed in'}, '403': {'description': 'not allowed for this role'}}
+MCP_ERRORS = {'401': {'description': 'no or a wrong Authorization: Bearer token (the token file, docs/API.md)'},
+              '403': {'description': 'sent by a web page of another site (a foreign Origin header)'}}
+DASHBOARD_PORT = 4777   # the default dashboard.port: the committed document assumes it, a running dashboard passes its own
+# the coordinator and the MCP server listen on their own ports (coordinator.py, mcpserver.py), so their paths get their own server
+HH_SERVERS = [{'url': 'http://{host}:4778', 'variables': {'host': {'default': 'localhost'}}}]
+MCP_SERVERS = [{'url': 'http://{host}:4779', 'variables': {'host': {'default': 'localhost'}}}]
 MCP = ('/mcp', 'post', {'tags': ['MCP server'], 'summary': 'The MCP server (JSON-RPC over HTTP, docs/API.md, The MCP server)',
                         'description': 'Model Context Protocol requests; its tools are listed in docs/API.md.',
                         'security': [{'mcpToken': []}],
                         'requestBody': {'required': True, 'content': {'application/json': {'schema': {'type': 'object'}}}},
-                        'responses': {'200': {'description': 'OK (JSON-RPC)'}, **DASH_ERRORS}})
-SECURITY = {'dashboardSession': {'type': 'apiKey', 'in': 'cookie', 'name': 'tutti_session_4777',
-                                 'description': 'The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token.'},
-            'householdSignature': {'type': 'apiKey', 'in': 'header', 'name': 'X-Tutti-User',
-                                   'description': "The member's name with an HMAC of the request made with its token."},
+                        'responses': {'200': {'description': 'OK (JSON-RPC)'}, **MCP_ERRORS}})
+HH_SIGNING = ("The member's name in X-Tutti-User, with X-Tutti-Time (the request time in epoch seconds, at most 120 s off the "
+              "coordinator's clock), X-Tutti-Nonce (a fresh value of at most 64 characters, never repeated: a seen nonce is "
+              "refused for 300 s) and X-Tutti-Sign: the hex HMAC-SHA256, keyed with the member's token, of "
+              "`POST|<path>|<time>|<nonce>|<hex SHA-256 of the body>` (tutti/household.py signature).")
+
+
+def security(port=DASHBOARD_PORT):
+    """The security schemes; the session cookie's name carries the dashboard's port (tutti/authweb.py)."""
+    return {'dashboardSession': {'type': 'apiKey', 'in': 'cookie', 'name': f'tutti_session_{port}',
+                                 'description': 'The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token. '
+                                                f'The cookie is named after the dashboard port (here {port}).'},
+            'householdSignature': {'type': 'apiKey', 'in': 'header', 'name': 'X-Tutti-User', 'description': HH_SIGNING},
             'mcpToken': {'type': 'http', 'scheme': 'bearer', 'description': 'The MCP server token (docs/API.md).'}}
 
 
@@ -99,7 +113,7 @@ def _operation(row, tag):
     answer = _plain(row.get('answer') or row.get('answer and errors') or row.get('what it does') or '')
     household = tag == HH_TAG
     op = {'tags': [tag], 'summary': answer[:120], 'description': answer, 'x-who': who,
-          'security': [] if path == '/hh/join' or path == '/hh/health' else
+          'security': [] if path in ('/hh/join', '/hh/health') or who == 'anyone' else
           [{'householdSignature': []}] if household else [{'dashboardSession': []}],
           'responses': {'200': {'description': 'OK (JSON)'}, **(HH_ERRORS if household else DASH_ERRORS)}}
     if '{id}' in path:
@@ -115,19 +129,22 @@ def _operation(row, tag):
     return path, method.lower(), op
 
 
-def document(text, version='see GET /api/health'):
-    """The OpenAPI 3.1 document (the committed copy carries no version, so a release does not make it stale)."""
+def document(text, version='see GET /api/health', port=DASHBOARD_PORT):
+    """The OpenAPI 3.1 document (the committed copy carries no version, so a release does not make it stale, and assumes the
+    default dashboard port)."""
     paths = {}
     for path, method, op in [*operations(text), *operations(text, HOUSEHOLD, HH_TAG), *([MCP] if SECTION in text else [])]:
         paths.setdefault(path, {})[method] = op
+        if path.startswith('/hh/') or path == '/mcp':
+            paths[path]['servers'] = HH_SERVERS if path.startswith('/hh/') else MCP_SERVERS
     return {'openapi': '3.1.0',
             'info': {'title': 'Tutti HTTP API', 'version': version,
                      'description': 'Made from docs/API.md: the dashboard (port 4777), the household coordinator (/hh/, port '
                                     '4778) and the MCP server (/mcp). Sign in at the dashboard first; a POST also sends the '
                                     'page\'s X-Tutti-Token (docs/API.md, Requests and answers).'},
-            'servers': [{'url': '/'}], 'components': {'securitySchemes': SECURITY}, 'paths': dict(sorted(paths.items()))}
+            'servers': [{'url': '/'}], 'components': {'securitySchemes': security(port)}, 'paths': dict(sorted(paths.items()))}
 
 
-def from_doc(path, version=None):
+def from_doc(path, version=None, port=DASHBOARD_PORT):
     with open(path, encoding='utf8') as f:
-        return document(f.read(), version or __version__)
+        return document(f.read(), version or __version__, port)

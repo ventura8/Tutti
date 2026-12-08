@@ -35,6 +35,21 @@ class Pure(unittest.TestCase):
         self.assertEqual(openapi.document('no section'), {**openapi.document('no section'), 'paths': {}})
         self.assertNotIn('docs/openapi.json is stale', ' '.join(apidoc.problems()))   # the committed copy is current
 
+    def test_security_servers_and_errors_match_each_service(self):
+        doc = openapi.from_doc(apidoc.DOC, port=4888)
+        self.assertEqual(doc['components']['securitySchemes']['dashboardSession']['name'], 'tutti_session_4888')
+        self.assertEqual(openapi.from_doc(apidoc.DOC)['components']['securitySchemes']['dashboardSession']['name'],
+                         'tutti_session_4777')   # the committed copy assumes the default port
+        for name in ('X-Tutti-Time', 'X-Tutti-Nonce', 'X-Tutti-Sign'):
+            self.assertIn(name, doc['components']['securitySchemes']['householdSignature']['description'])
+        self.assertEqual(doc['paths']['/api/health']['get']['security'], [])       # anyone: no credential
+        self.assertEqual(doc['paths']['/api/hosts']['get']['security'], [{'dashboardSession': []}])
+        self.assertIn('4779', doc['paths']['/mcp']['servers'][0]['url'])
+        self.assertIn('Bearer', doc['paths']['/mcp']['post']['responses']['401']['description'])
+        self.assertIn('Origin', doc['paths']['/mcp']['post']['responses']['403']['description'])
+        self.assertTrue(all('4778' in item['servers'][0]['url'] for p, item in doc['paths'].items() if p.startswith('/hh/')))
+        self.assertNotIn('servers', doc['paths']['/api/health'])
+
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
     def test_the_api_page_groups_routes_by_section(self):
         with open(os.path.join(dashboard.WEB, 'api-docs.js'), encoding='utf8') as f:

@@ -2,13 +2,13 @@
  "components": {
   "securitySchemes": {
    "dashboardSession": {
-    "description": "The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token.",
+    "description": "The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token. The cookie is named after the dashboard port (here 4777).",
     "in": "cookie",
     "name": "tutti_session_4777",
     "type": "apiKey"
    },
    "householdSignature": {
-    "description": "The member's name with an HMAC of the request made with its token.",
+    "description": "The member's name in X-Tutti-User, with X-Tutti-Time (the request time in epoch seconds, at most 120 s off the coordinator's clock), X-Tutti-Nonce (a fresh value of at most 64 characters, never repeated: a seen nonce is refused for 300 s) and X-Tutti-Sign: the hex HMAC-SHA256, keyed with the member's token, of `POST|<path>|<time>|<nonce>|<hex SHA-256 of the body>` (tutti/household.py signature).",
     "in": "header",
     "name": "X-Tutti-User",
     "type": "apiKey"
@@ -92,11 +92,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "{\"pending\": true} until approved, then the session.",
     "tags": [
      "Sign-in (docs/AUTH.md)"
@@ -131,11 +127,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "Google's code to enter at google.com/device and the flow's cookie.",
     "tags": [
      "Sign-in (docs/AUTH.md)"
@@ -210,11 +202,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "Sets the session cookie. 400 when the sign-in page expired, 401 when the token does not verify.",
     "tags": [
      "Sign-in (docs/AUTH.md)"
@@ -273,11 +261,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "{\"enabled\": false, \"setup\": \"tutti auth setup\"} without sign-in; with it {\"enabled\": true, \"client_id\", \"device\", \"first",
     "tags": [
      "Reading"
@@ -836,11 +820,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "{\"ok\": true, \"started\": <epoch>, \"host\": \"<hostname>\", \"version\": \"0.23.5\"}; started changes on a restart.",
     "tags": [
      "Reading"
@@ -2158,7 +2138,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/code": {
    "post": {
@@ -2200,7 +2190,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/health": {
    "get": {
@@ -2228,7 +2228,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/job": {
    "post": {
@@ -2270,7 +2280,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/join": {
    "post": {
@@ -2308,7 +2328,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/leave": {
    "post": {
@@ -2350,7 +2380,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/machine": {
    "post": {
@@ -2392,7 +2432,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/status": {
    "post": {
@@ -2434,7 +2484,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/hh/sync": {
    "post": {
@@ -2476,7 +2536,17 @@
      "Household coordinator (port 4778)"
     ],
     "x-who": ""
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4778",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/invite": {
    "get": {
@@ -2492,11 +2562,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "The page an invite link opens.",
     "tags": [
      "Reading"
@@ -2518,11 +2584,7 @@
       "description": "not allowed for this role"
      }
     },
-    "security": [
-     {
-      "dashboardSession": []
-     }
-    ],
+    "security": [],
     "summary": "The sign-in page (Google).",
     "tags": [
      "Reading"
@@ -2548,10 +2610,10 @@
       "description": "OK (JSON-RPC)"
      },
      "401": {
-      "description": "not signed in"
+      "description": "no or a wrong Authorization: Bearer token (the token file, docs/API.md)"
      },
      "403": {
-      "description": "not allowed for this role"
+      "description": "sent by a web page of another site (a foreign Origin header)"
      }
     },
     "security": [
@@ -2563,7 +2625,17 @@
     "tags": [
      "MCP server"
     ]
-   }
+   },
+   "servers": [
+    {
+     "url": "http://{host}:4779",
+     "variables": {
+      "host": {
+       "default": "localhost"
+      }
+     }
+    }
+   ]
   },
   "/settings": {
    "get": {

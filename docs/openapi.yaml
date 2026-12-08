@@ -1,12 +1,16 @@
 components:
   securitySchemes:
     dashboardSession:
-      description: The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token.
+      description: The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token. The cookie is named after the dashboard
+        port (here 4777).
       in: cookie
       name: tutti_session_4777
       type: apiKey
     householdSignature:
-      description: The member's name with an HMAC of the request made with its token.
+      description: 'The member''s name in X-Tutti-User, with X-Tutti-Time (the request time in epoch seconds, at most 120
+        s off the coordinator''s clock), X-Tutti-Nonce (a fresh value of at most 64 characters, never repeated: a seen nonce
+        is refused for 300 s) and X-Tutti-Sign: the hex HMAC-SHA256, keyed with the member''s token, of `POST|<path>|<time>|<nonce>|<hex
+        SHA-256 of the body>` (tutti/household.py signature).'
       in: header
       name: X-Tutti-User
       type: apiKey
@@ -62,8 +66,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: '{"pending": true} until approved, then the session.'
       tags:
       - Sign-in (docs/AUTH.md)
@@ -84,8 +87,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: Google's code to enter at google.com/device and the flow's cookie.
       tags:
       - Sign-in (docs/AUTH.md)
@@ -129,8 +131,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: Sets the session cookie. 400 when the sign-in page expired, 401 when the token does not verify.
       tags:
       - Sign-in (docs/AUTH.md)
@@ -165,8 +166,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: '{"enabled": false, "setup": "tutti auth setup"} without sign-in; with it {"enabled": true, "client_id", "device",
         "first'
       tags:
@@ -488,8 +488,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: '{"ok": true, "started": <epoch>, "host": "<hostname>", "version": "0.23.5"}; started changes on a restart.'
       tags:
       - Reading
@@ -1258,6 +1257,11 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: &id007
+    - url: http://{host}:4778
+      variables:
+        host:
+          default: localhost
   /hh/code:
     post:
       description: A new join code (the household's admin only, else 403).
@@ -1280,6 +1284,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/health:
     get:
       description: '{"ok": true}.'
@@ -1295,6 +1300,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/job:
     post:
       description: A job run for another member, and its result.
@@ -1317,6 +1323,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/join:
     post:
       description: Join with a join code or an invite; both sides derive the member's token. Ten wrong codes close the join
@@ -1340,6 +1347,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/leave:
     post:
       description: Leave the household.
@@ -1362,6 +1370,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/machine:
     post:
       description: Share or stop sharing a machine.
@@ -1384,6 +1393,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/status:
     post:
       description: 'The household: members, shares, leases.'
@@ -1406,6 +1416,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /hh/sync:
     post:
       description: 'A member''s heartbeat: its machines and leases in, the household''s view out.'
@@ -1428,6 +1439,7 @@ paths:
       tags:
       - Household coordinator (port 4778)
       x-who: ''
+    servers: *id007
   /invite:
     get:
       description: The page an invite link opens.
@@ -1436,8 +1448,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: The page an invite link opens.
       tags:
       - Reading
@@ -1450,8 +1461,7 @@ paths:
           description: OK (JSON)
         '401': *id001
         '403': *id002
-      security:
-      - dashboardSession: []
+      security: []
       summary: The sign-in page (Google).
       tags:
       - Reading
@@ -1468,13 +1478,20 @@ paths:
       responses:
         '200':
           description: OK (JSON-RPC)
-        '401': *id001
-        '403': *id002
+        '401':
+          description: 'no or a wrong Authorization: Bearer token (the token file, docs/API.md)'
+        '403':
+          description: sent by a web page of another site (a foreign Origin header)
       security:
       - mcpToken: []
       summary: The MCP server (JSON-RPC over HTTP, docs/API.md, The MCP server)
       tags:
       - MCP server
+    servers:
+    - url: http://{host}:4779
+      variables:
+        host:
+          default: localhost
   /settings:
     get:
       description: The Settings page.

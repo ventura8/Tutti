@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import config, failover, failoverroutes, remote, selfheal, statebudget, watchdog, yamledit
+from . import config, failover, failoverroutes, followmain, remote, selfheal, statebudget, watchdog, yamledit
 
 UNIT = 'tutti-failover.service'
 
@@ -80,8 +80,7 @@ def setup_backup(cfg, backup, run=subprocess.run, say_fn=say):
     if r.returncode != 0:
         raise failover.FailoverError(f'{backup} cannot be reached over ssh ({dest}): {r.stderr.strip()[:200]}; check `ssh {dest}` works')
     home = r.stdout.strip().splitlines()[-1]
-    run(['rsync', '-az', '--delete', '--exclude=.git/', '--exclude=__pycache__/', config.ROOT.rstrip('/') + '/', f'{dest}:{d}/tutti/'],
-        check=True, capture_output=True, timeout=300)
+    copy_code(cfg, dest, d, run)
     with open(cfg['_path'], encoding='utf8') as f:
         text = failover.backup_config_text(cfg, f.read(), backup, os.path.expanduser('~'), home)
     run(['ssh', '-o', 'BatchMode=yes', dest, f'umask 077 && cat > {d}/tutti.config.yaml'], input=text, text=True, check=True,
@@ -94,6 +93,37 @@ def setup_backup(cfg, backup, run=subprocess.run, say_fn=say):
         input=unit, text=True, check=True, capture_output=True, timeout=60)
     say_fn(f'{backup}: Tutti copied to {d}, state pushed ({sent // 1024} KB), its failover round runs as a user service')
     return ok
+
+
+def copy_code(cfg, dest, d, run=subprocess.run, root=None):
+    """Copies this machine's Tutti code to the backup's plain copy and stamps the commit it came from; returns the commit."""
+    root = root or config.ROOT
+    sha = followmain.identity(root, run).get('commit') or ''
+    run(['rsync', '-az', '--delete', '--exclude=.git/', '--exclude=__pycache__/', f'--exclude={followmain.COPY_STAMP}',
+         root.rstrip('/') + '/', f'{dest}:{d}/tutti/'], check=True, capture_output=True, timeout=300)
+    if sha:   # written after the code: a copy whose stamp names a commit has all of that commit's files
+        run(['ssh', '-o', 'BatchMode=yes', dest, f'cat > {d}/tutti/{followmain.COPY_STAMP}'], input=sha, text=True, check=True,
+            capture_output=True, timeout=30)
+    rec = failover.read(cfg)
+    failover.write(cfg, {**rec, 'code_pushed': sha})
+    return sha
+
+
+def refresh_copy(cfg, backup, run=subprocess.run, root=None):
+    """Main moved (a new commit here): copy the code to the backup again, so its plain copy never runs old code. The backup's
+    failover round reloads itself when its files change. Returns lines (nothing when the copy is current)."""
+    root = root or config.ROOT
+    sha = followmain.identity(root, run).get('commit') or ''
+    if not sha or failover.read(cfg).get('code_pushed') == sha:
+        return []
+    d, dest = failover.remote_dir(cfg), failover.ssh_of(cfg, backup)
+    try:
+        copy_code(cfg, dest, d, run, root)
+    except (OSError, subprocess.SubprocessError) as e:
+        why = getattr(e, 'stderr', '') or str(e)
+        return [f'could not refresh {backup}\'s copy of Tutti to {sha[:12]} ({str(why).strip()[:200]}): it keeps running its old code; '
+                f'check `ssh {dest}` and free space in {d}; the next round tries again']
+    return [f'{backup}: its copy of Tutti refreshed to {sha[:12]} (its failover round reloads by itself)']
 
 
 def unit_text(tutti, cfg_path):
@@ -127,6 +157,7 @@ def one_round(cfg, run=subprocess.run, healthy_since=None, now=None):
             failover.write(cfg, {**rec, 'last': line, 'synced_at': now if sent or act == 'serve' else rec.get('synced_at'),
                                  'delta_bytes': sent, 'elected': rec.get('elected')})
             lines.append(line)
+            lines += refresh_copy(cfg, backup, run)
         else:
             lines.append(f'no backup main machine: {why}')
     else:
@@ -184,10 +215,18 @@ def restart_in_place(cfg):
     os.execv(sys.executable, [sys.executable, remote.BIN, '--config', path, 'failover', 'run'])
 
 
-def loop(cfg, stop=None, sleep=time.sleep, stamp=code_stamp, restart=None):
+def loop(cfg, stop=None, sleep=time.sleep, stamp=code_stamp, restart=None, follower=None):
     """Reload changed code in place so systemd does not run the service's failover-leave hook on a routine reload."""
     healthy_since, healed, started = None, 0.0, stamp()
+    if follower is None:   # never a real fetch from a test (tutti/procs.py)
+        from . import procs
+        follower = followmain.Follower(cfg, config.ROOT, 'failover') if procs.daemons_allowed() else None
     while not (stop and stop()):
+        try:   # main moved: fast-forward this checkout (a plain copy: the main refreshes it); the stamp check reloads us
+            if follower:
+                follower.tick()
+        except OSError as e:
+            say(f'failover: could not record or follow main ({e}); trying again next round')
         if stamp() != started:
             say('failover: Tutti\'s code changed (an update): reloading the watchdog in place')
             try:

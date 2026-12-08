@@ -27,6 +27,7 @@ class Probe:
     read_at: float = 0.0           # when the temperature was read (epoch seconds), 0 when unknown: an old one is read again
 
     cpu_crit_c: float | None = None
+    services: list = field(default_factory=list)   # Tutti's services there: version, commit, follow-main result (tutti/followmain.py)
 
     def hottest(self):
         """(degrees C, 'CPU' or 'GPU') of the hotter of the two, or (None, '') when neither is readable."""

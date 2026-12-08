@@ -31,6 +31,10 @@ uses its own SSH credentials.
 
 ## Keeping it current
 
+The backup's code follows the main's: whenever the main machine's commit changes (it follows origin's main by itself,
+docs/INSTALL.md, *Services follow main*), its failover round copies the code to the backup again and stamps the commit;
+the backup's round reloads in place. A copy that cannot be refreshed is named in the round's line with the reason.
+
 Every `failover.sync_seconds` (60) the main pushes its state with rsync over its own ssh (the backup never needs ssh back):
 config, backlog, users and sign-in state, leases, needs, the runs index (`runs.jsonl`). Logs, run folders, screenshots,
 caches, telemetry and live-process files stay behind (`failover.SYNC_EXCLUDE`). Everything arrives at mode 600 and goes

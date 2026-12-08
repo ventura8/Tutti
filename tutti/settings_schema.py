@@ -47,7 +47,7 @@ SECTIONS = [
      ['projects', 'ship', 'delegate', 'test', 'translate']),
     ('optins', 'Opt-ins', 'Everything that is off until you turn it on: what costs money per use, and Android runs.', []),
     ('update', 'Updates and backups', 'Tutti itself (`tutti self-update`), the worker CLIs on every machine (`tutti update`) and '
-     'the daily backup of the config and the state folder (`tutti backup`).', ['self_update', 'update', 'backup']),
+     'the daily backup of the config and the state folder (`tutti backup`).', ['self_update', 'follow_main', 'update', 'backup']),
     ('browser', 'Work browser', 'The household\'s one Chrome for every browser task; sites signed in there are shared by '
      'everyone who uses it (docs/BROWSER.md).', ['browser']),
     ('dashboard', 'Dashboard', 'This page: its port, how often it refreshes, and which processes it shows as jobs.',
@@ -399,6 +399,9 @@ FIELDS = {
                          min=1, max=365),
     'backup.every_hours': field('Back up every', 'Hours between backups (24: daily).', 'number', min=1, max=720),
     'self_update.enabled': field('Tutti updates itself', 'At login and daily: the newest checksummed release.', 'switch'),
+    'follow_main.enabled': field('Services follow main', 'Each service fast-forwards its own checkout to origin\'s main and '
+                                 'restarts onto it.', 'switch'),
+    'follow_main.minutes': field('Check main every', 'Minutes between fetches of origin\'s main.', 'number', min=1, max=1440),
     'update.auto': field('Update by itself', 'Daily from the dashboard.', 'switch'),
     'update.every_hours': field('Every', 'How often worker CLIs are updated.', **HRS),
     'update.packages': field('npm packages', 'Worker CLIs installed with npm.', 'list', item='package'),

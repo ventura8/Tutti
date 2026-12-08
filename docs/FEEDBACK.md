@@ -1,5 +1,6 @@
 # Feedback log
 
+Security status reported an authentication hint when it tried to parse the open pull-request filter as a number (t154).
 After failover, the backup reported reachable machines as down because their SSH aliases existed only on the main (t158).
 
 Fresh quota readings appeared future-dated, and fixed CPU temperature limits refused machines below their hardware limit.

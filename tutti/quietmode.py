@@ -1,6 +1,6 @@
-"""Quiet mode: while a person is at this computer (keyboard or mouse used in the last `in_use_minutes`, screen unlocked) or
-its free memory is under the user's reserve, Tutti and the tools that ask it keep the computer for that person
-(docs/ARCHITECTURE.md, *Quiet mode*).
+"""Quiet mode: while a person is at this computer (keyboard or mouse used in the last `in_use_minutes`, screen unlocked),
+Home Assistant (`presence-source` role) reports someone home, or its free memory is under the user's reserve, Tutti and
+the tools that ask it keep the computer for that person (docs/ARCHITECTURE.md, *Quiet mode*).
 
 - `status(cfg)`: {quiet, reasons, idle_s, avail_gb}; `tutti quiet status` exits 0 while quiet, 1 when free, so any script
   (ship.sh, nuc-test.sh, check.sh runners, a Claude agent) can ask before it starts heavy work here.
@@ -41,17 +41,55 @@ def avail_gb(path='/proc/meminfo'):
     return None
 
 
-def status(cfg, idle_fn=None, mem_fn=None):
+HA_TTL_S = 60
+_HA_CACHE = []
+
+
+def _ha_status(cfg, ha_fn, laptop_fn=None):
+    """Home Assistant's status, asked only on a laptop host: someone home means someone may be at the laptop, while an
+    always-on machine (the NUC) keeps working for the household whoever is home."""
+    from . import presence
+    if not (laptop_fn or presence.host_is_laptop)(cfg):
+        return {}
+    if ha_fn is not None:
+        return ha_fn(cfg) or {}
+    if not (cfg or {}).get('home_assistant'):
+        return {}
+    now = time.monotonic()
+    if _HA_CACHE and now - _HA_CACHE[0] < HA_TTL_S:   # quiet status is asked every round: Home Assistant once a minute
+        return _HA_CACHE[1]
+    from . import homeassistant
+    got = homeassistant.status(cfg) or {}
+    _HA_CACHE[:] = [now, got]
+    return got
+
+
+def ha_home(cfg, ha_fn=None, laptop_fn=None):
+    """Names of people Home Assistant reports home when it has the presence-source role and this host is a laptop, else []."""
+    item = _ha_status(cfg, ha_fn, laptop_fn).get('item') or {}
+    has_role = any(r.get('role') == 'presence-source' for r in item.get('roles') or ())
+    if not has_role:
+        return []
+    people = (item.get('overview') or {}).get('people') or []
+    return [str(p.get('name') or 'someone') for p in people if p.get('home')]
+
+
+def status(cfg, idle_fn=None, mem_fn=None, ha_fn=None, laptop_fn=None):
     s = settings(cfg)
     idle = (idle_fn or share.idle_seconds)()
     mem = (mem_fn or avail_gb)()
+    home = ha_home(cfg, ha_fn, laptop_fn)
+    at_keyboard = idle is not None and idle < s['in_use_minutes'] * 60
+    low_mem = mem is not None and mem < s['reserve_gb']
     reasons = []
-    if idle is not None and idle < s['in_use_minutes'] * 60:
+    if at_keyboard:
         reasons.append(f'a person is at this computer (last input {int(idle)} s ago)')
-    if mem is not None and mem < s['reserve_gb']:
+    if home:
+        reasons.append(f'Home Assistant reports {", ".join(home)} home')
+    if low_mem:
         reasons.append(f'free memory {mem:.1f} GB is under the {s["reserve_gb"]:g} GB kept for the person')
-    return {'quiet': bool(reasons), 'person': bool(reasons) and idle is not None and idle < s['in_use_minutes'] * 60,
-            'low_memory': mem is not None and mem < s['reserve_gb'], 'reasons': reasons, 'idle_s': idle, 'avail_gb': mem}
+    return {'quiet': bool(reasons), 'person': at_keyboard or bool(home), 'low_memory': low_mem,
+            'reasons': reasons, 'idle_s': idle, 'avail_gb': mem, 'home': home}
 
 
 def quiet_dir(cfg):

@@ -860,6 +860,14 @@ class CliTest(unittest.TestCase):
         rc, text = self.run_auth('users')
         self.assertIn('first sign-in becomes admin', text)
 
+    def test_users_cache_reloads_when_mtime_ties(self):
+        users = auth.Users(config.state_dir(self.cfg))
+        users.sign_in({'sub': 'a', 'email': 'a@example.com', 'name': 'A'})
+        st = os.stat(users.path)
+        self.assertEqual(self.run_auth('reset-admin', yes=True)[0], 0)
+        os.utime(users.path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertEqual(users.all(), {})
+
 
 if __name__ == '__main__':
     unittest.main()

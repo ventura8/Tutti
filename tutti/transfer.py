@@ -334,7 +334,7 @@ def record(machine, base, item):
 def copy_item(cfg, machine, item, base, s, use_rsync, bwlimit, job):
     """Copies and verifies one item; a failed check removes the copy and sends it once more from scratch."""
     for attempt in (1, 2):
-        if use_rsync:
+        if use_rsync and shutil.which('rsync'):
             copy_rsync(cfg, machine, item, base, s, bwlimit, job)
         else:
             copy_stream(machine, item, base, bwlimit, job)

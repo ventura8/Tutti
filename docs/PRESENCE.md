@@ -49,6 +49,9 @@ how often the target was here at each hour.
   `presence.leave_soon`, 0.5. The most always-on targets choose first.
 - **The owner's laptop** (`presence.owner_laptop: <machine>`): while it is away or asleep, owner pacing counts the owner as
   away. The check runs again each round.
+- **Home Assistant presence.** When Home Assistant is configured and reports the `presence-source` role (at least one
+  `person.*` entity), quiet mode (`tutti/quietmode.py`) on a laptop host (`presence.host_laptop`, else a battery) treats any
+  person in state `home` as a person present here, the same way keyboard and mouse activity do. An always-on host ignores it.
 - **Tutti on a laptop.** the *Where Tutti runs* card warns that household work, Keep busy and the coordinator stop while
   the laptop is gone, and suggests `tutti move <an always-on machine>`. Tutti detects a laptop by its battery; to set it
   yourself, use `presence.host_laptop`.

@@ -6,6 +6,8 @@ token of its own and never prints one.
 
 ## What is read
 
+A code-scanning 404 reporting “no analysis found” counts as zero reports. Other read errors appear in security status.
+
 | Source | How it is published | How Tutti reads it |
 | --- | --- | --- |
 | GitHub Dependabot updates | pull requests by `dependabot[bot]` on `dependabot/...` branches | `gh pr list` |

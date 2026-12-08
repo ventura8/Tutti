@@ -1269,7 +1269,7 @@
   },
   "/api/queue": {
    "post": {
-    "description": "The Queued list's actions. 404: no such queued item.",
+    "description": "The Queued list's actions, and the Tasks tab's priority picker (any task not done or dropped, t308). 404: no such queued (or open) item.",
     "requestBody": {
      "content": {
       "application/json": {
@@ -1296,7 +1296,7 @@
       "dashboardSession": []
      }
     ],
-    "summary": "The Queued list's actions. 404: no such queued item.",
+    "summary": "The Queued list's actions, and the Tasks tab's priority picker (any task not done or dropped, t308). 404: no such queued",
     "tags": [
      "Changing (admin)"
     ],

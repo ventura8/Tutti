@@ -753,4 +753,4 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
 - **A retired account must not warn forever** (2026-12-08): agy dropped the per-model `gemini-argon-wtu-weekly` bucket (Argon
   now only shares the Gemini group's quota), so the `agy-gemini-argon` reader turned Unreadable and `tutti usage` said "the
   last reading is 354.8 h old" for two weeks. An account that is `enabled: false`, `never_use: true` or paused takes no work,
-  so `pacing.staleness` no longer calls its old reading a fault; retire an account with those flags instead of deleting it.
+  so `pacing.staleness` gives its old reading no reminder (it stays stale, so a linked `never_use` quota still blocks chat and conduct); retire an account with those flags instead of deleting it.

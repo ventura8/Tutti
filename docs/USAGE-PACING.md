@@ -113,7 +113,7 @@ Two more sources for what no CLI prints:
 **Accounts that cannot run work are never spend targets.** An account with no `worker:` (a reader only, or a weekly limit that
 bounds another account), with `enabled: false` or paused, or with `never_use: true` (the owner said never to use it) gets no room
 in tasks: `tutti usage`, the handoff advice, the dashboard and the planner show it for information with the Do line "read only
-(why)", never "about N bounded task(s) can go to ...". The owner's own account is the exception: its agent spends it itself. Such an inactive account (off, paused or `never_use`) is also never reported stale: retire an account whose quota is gone
+(why)", never "about N bounded task(s) can go to ...". The owner's own account is the exception: its agent spends it itself. Such an inactive account (off, paused or `never_use`) gets no stale-reading reminder (its reading still counts as stale, so a linked quota with an old reading is still refused): retire an account whose quota is gone
 (as `agy-gemini-argon` after agy dropped its bucket) with `enabled: false` and `never_use: true` and its old reading stops warning.
 
 **Estimate only.** An account nothing can read (no `reader`, no `reading_file`; a `usage_url` is a link for people, Tutti never opens

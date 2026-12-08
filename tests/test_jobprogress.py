@@ -368,6 +368,59 @@ class ChecksForTest(Base):
         bad = self.repo('badcfg', [('tutti.config.yaml', 'ship: [1\n')])
         self.assertIn('not a valid config', delegate.checks_for(self.cfg, bad)[1])
 
+    def test_detect_repo_checks_branches(self):
+        self.cfg['ship']['checks'] = [{'run': 'npx tsc'}]
+        self.cfg['delegate']['project'] = 'Map'
+        cases = [
+            ('sh', [('scripts/check.sh', '#!/bin/sh\n')], 'bash scripts/check.sh', 'detected (scripts/check.sh)'),
+            ('ci', [('scripts/ci/run-all-checks.sh', '#!/bin/sh\n')], 'bash scripts/ci/run-all-checks.sh',
+             'detected (scripts/ci/run-all-checks.sh)'),
+            ('pkg-check', [('package.json', '{"scripts":{"check":"eslint .","test":"jest"}}')],
+             'npm run check', 'detected (package.json:check)'),
+            ('pkg-test', [('package.json', '{"scripts":{"test":"jest"}}')],
+             'npm run test', 'detected (package.json:test)'),
+            ('py', [('pyproject.toml', '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n')],
+             'python -m pytest', 'detected (pyproject.toml)'),
+            ('mk-check', [('Makefile', 'build:\n\techo hi\ncheck:\n\techo ok\ntest:\n\techo t\n')],
+             'make check', 'detected (Makefile:check)'),
+            ('mk-test', [('Makefile', 'test:\n\techo t\n')], 'make test', 'detected (Makefile:test)'),
+        ]
+        for name, files, expected_cmd, expected_src in cases:
+            with self.subTest(name=name):
+                chosen, src = delegate.checks_for(self.cfg, self.repo(name, files))
+                self.assertEqual(chosen, [{'run': expected_cmd}])
+                self.assertEqual(src, expected_src)
+
+    def test_detect_repo_checks_priority_and_no_match(self):
+        self.cfg['ship']['checks'] = [{'run': 'npx tsc'}]
+        self.cfg['delegate']['project'] = 'Map'
+        both = self.repo('both', [
+            ('scripts/check.sh', '#!/bin/sh\n'),
+            ('scripts/ci/run-all-checks.sh', '#!/bin/sh\n'),
+            ('package.json', '{"scripts":{"check":"eslint ."}}'),
+            ('pyproject.toml', '[tool.pytest]\n'),
+            ('Makefile', 'check:\n\techo ok\n'),
+        ])
+        self.assertEqual(delegate.checks_for(self.cfg, both), ([{'run': 'bash scripts/check.sh'}], 'detected (scripts/check.sh)'))
+        bad_json = self.repo('badjson', [('package.json', '{not json'), ('Makefile', 'test:\n\techo ok\n')])
+        self.assertEqual(delegate.checks_for(self.cfg, bad_json), ([{'run': 'make test'}], 'detected (Makefile:test)'))
+        no_pytest = self.repo('nopytest', [('pyproject.toml', '[project]\nname = "x"\n')])
+        self.assertIsNone(delegate.detect_repo_checks(no_pytest))
+        chosen, why = delegate.checks_for(self.cfg, no_pytest)
+        self.assertEqual(chosen, [])
+        self.assertIn('the default checks are for Map', why)
+
+    def test_explicit_project_checks_win_over_detection(self):
+        self.cfg['projects'] = {'Tool': {'match': 'tool', 'checks': [{'run': 'custom-check'}]}}
+        repo = self.repo('tool', [('scripts/check.sh', '#!/bin/sh\n')])
+        self.assertEqual(delegate.checks_for(self.cfg, repo), ([{'run': 'custom-check'}], 'projects.Tool.checks'))
+
+    def test_detect_when_default_checks_empty(self):
+        self.cfg['ship']['checks'] = []
+        self.cfg['delegate']['checks'] = None
+        repo = self.repo('plain', [('Makefile', 'check:\n\techo ok\n')])
+        self.assertEqual(delegate.checks_for(self.cfg, repo), ([{'run': 'make check'}], 'detected (Makefile:check)'))
+
 
 class GhPagesTest(unittest.TestCase):
     def test_pages_back_to_back_without_slurp(self):

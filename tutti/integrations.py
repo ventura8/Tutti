@@ -74,3 +74,57 @@ def send(cfg, text, env=None, opener=None):
             continue
         out.append(f'{kind}: sent (HTTP {status})')
     return out
+
+
+# ---- Needs attention items (t954): the dashboard card's urgent and warning items, posted once each while they last
+
+ATTENTION_FILE = 'integrations-attention.json'
+
+
+def attention_items(snap):
+    """[(key, text)] of the Needs attention card's items that ask for action (tutti/web/attention.js, tuttiAttention):
+    parked tasks, accounts in panic or without a reading, stalled jobs, offline machines, down workers, outside agents.
+    Items to review only (a branch ready) are left to the dashboard."""
+    out = []
+    for t in (snap.get('autopilot') or {}).get('parked') or []:
+        out.append((f'parked:{t.get("id")}', f'Needs a person: {t.get("title")} ({t.get("id")}, {t.get("repo")}): '
+                                              f'{t.get("parked") or "parked after its attempts"}'))
+    for a in (snap.get('usage') or {}).get('accounts') or []:
+        if a.get('panic'):
+            out.append((f'panic:{a.get("name")}', f'{a.get("name")} is in panic. Do: {a.get("action")}'))
+        elif a.get('reader_problem'):
+            out.append((f'reading:{a.get("name")}', f'{a.get("name")}: automatic reading failed: {a["reader_problem"]}'))
+    for j in (snap.get('jobs') or {}).get('items') or []:
+        if j.get('status') == 'stalled':
+            out.append((f'stalled:{j.get("id")}', f'Stalled: {j.get("title")}: open its log, then stop or restart the job.'))
+    for m in (snap.get('summary') or {}).get('machines_offline') or []:
+        out.append((f'offline:{m}', f'{m} is offline: runs routed to it wait or go elsewhere; check its power and ssh.'))
+    for w in (snap.get('workers') or {}).get('items') or []:
+        if not w.get('ready'):
+            out.append((f'down:{w.get("name")}', f'Worker {w.get("name")} is down: {w.get("note") or "see Workers"}'))
+    return out
+
+
+def attention_tick(cfg, snap, env=None, opener=None, sender=None):
+    """Posts each new Needs attention item once (a resolved item is forgotten, so it is posted again if it comes back).
+    Returns the lines `send` gave, for the log. Nothing happens without an `integrations` section."""
+    if not cfg.get('integrations'):
+        return []
+    import os
+
+    from . import config, durable
+    path = os.path.join(config.state_dir(cfg), ATTENTION_FILE)
+    try:
+        with open(path, encoding='utf8') as f:
+            sent = set(json.load(f).get('sent') or [])
+    except (OSError, ValueError):
+        sent = set()
+    items = attention_items(snap)
+    new = [(k, text) for k, text in items if k not in sent]
+    lines = []
+    if new:
+        text = 'Tutti needs attention:\n' + '\n'.join(f'- {t}' for _, t in new)
+        lines = (sender or send)(cfg, text, env, opener)
+    if not new or any(': sent (HTTP' in line for line in lines):   # kept only once a service took them
+        durable.dump_json(path, {'sent': sorted(k for k, _ in items)})
+    return lines

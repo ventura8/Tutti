@@ -118,5 +118,10 @@ integrations:
 The URL is a secret: it goes into Tutti's secret file or the environment under that name, never into the config. Only an
 https URL on the service's own webhook host is used. The text is plain; Slack's `<`, `>` and `&` are escaped and Discord's
 `allowed_mentions` is empty, so a question can never ping a channel. A failed post is logged and the chat delivery stands.
-Other users' questions stay private and are never posted. Answers still come through the chat, the Needs card or
+Other users' questions stay private and are never posted.
+
+The same webhooks get the dashboard's Needs attention items that ask for action (t954): parked tasks, accounts in panic or
+whose automatic reading failed, stalled jobs, offline machines and down workers. Each item is posted once while it lasts;
+one that clears and comes back is posted again. A post no service took is tried again next round. Items only to review
+(a branch ready) stay on the dashboard. Answers still come through the chat, the Needs card or
 `tutti needs answer`.

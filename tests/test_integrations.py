@@ -69,5 +69,50 @@ class DeliverTest(unittest.TestCase):
             self.assertIn('q1: Retry?', hook.call_args[0][1])
 
 
+SNAP = {'autopilot': {'parked': [{'id': 't1', 'title': 'Fix it', 'repo': 'tutti', 'parked': 'two attempts failed'}],
+                      'review': [{'id': 't2', 'title': 'ready', 'repo': 'tutti', 'branch': 'b'}]},
+        'usage': {'accounts': [{'name': 'claude', 'panic': True, 'action': 'pause'}, {'name': 'agy', 'reader_problem': 'no page'}]},
+        'jobs': {'items': [{'id': 'j1', 'title': 'check', 'status': 'stalled'}, {'id': 'j2', 'status': 'running'}]},
+        'summary': {'machines_offline': ['nuc']}, 'workers': {'items': [{'name': 'pc', 'ready': False, 'note': 'tunnel'}]}}
+
+
+class AttentionTest(unittest.TestCase):
+    def test_items_mirror_the_card_without_review_only_ones(self):
+        keys = [k for k, _ in integrations.attention_items(SNAP)]
+        self.assertEqual(keys, ['parked:t1', 'panic:claude', 'reading:agy', 'stalled:j1', 'offline:nuc', 'down:pc'])
+
+    def test_each_item_is_posted_once_and_again_after_it_cleared(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {**config.normalise({'project': {'worktrees': d, 'state': os.path.join(d, 'state')}}), **CFG}
+            os.makedirs(config.state_dir(cfg), exist_ok=True)
+            posts = []
+
+            def sender(c, text, env, opener):
+                posts.append(text)
+                return ['slack: sent (HTTP 200)']
+            integrations.attention_tick(cfg, SNAP, sender=sender)
+            integrations.attention_tick(cfg, SNAP, sender=sender)
+            self.assertEqual(len(posts), 1)
+            self.assertIn('nuc is offline', posts[0])
+            integrations.attention_tick(cfg, {'summary': {'machines_offline': []}}, sender=sender)   # all cleared
+            integrations.attention_tick(cfg, {'summary': {'machines_offline': ['nuc']}}, sender=sender)
+            self.assertEqual(len(posts), 2)
+            self.assertNotIn('Fix it', posts[1])
+
+    def test_a_failed_post_is_tried_again_and_no_section_does_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {**config.normalise({'project': {'worktrees': d, 'state': os.path.join(d, 'state')}}), **CFG}
+            os.makedirs(config.state_dir(cfg), exist_ok=True)
+            calls = []
+
+            def fail(c, text, env, opener):
+                calls.append(text)
+                return ['slack: not sent (OSError); the next batch tries again']
+            integrations.attention_tick(cfg, SNAP, sender=fail)
+            integrations.attention_tick(cfg, SNAP, sender=fail)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(integrations.attention_tick({}, SNAP, sender=fail), [])
+
+
 if __name__ == '__main__':
     unittest.main()

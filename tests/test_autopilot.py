@@ -64,11 +64,13 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = os.path.join(self.tmp.name, 'state')
-        # the configured repository is a real (empty) work tree: dispatch checks this machine has it (config.repo_dir)
-        subprocess.run(['git', 'init', '-q', '-b', 'main', os.path.join(self.tmp.name, 'repo')], check=True, capture_output=True)
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def work_tree(self):
+        """The configured repository as a real (empty) work tree: dispatch checks this machine has it (config.repo_dir)."""
+        subprocess.run(['git', 'init', '-q', '-b', 'main', os.path.join(self.tmp.name, 'repo')], check=True, capture_output=True)
 
     def cfg(self, **ap):
         raw = {'project': {'state': self.state, 'worktrees': os.path.join(self.tmp.name, 'wt')},
@@ -146,7 +148,7 @@ class BacklogTest(Base):
 
     def test_seed_reads_the_repo_sources_once(self):
         repo = os.path.join(self.tmp.name, 'repo')
-        os.makedirs(os.path.join(repo, 'docs'), exist_ok=True)
+        os.makedirs(os.path.join(repo, 'docs'))
         git(repo, 'init', '-q')
         with open(os.path.join(repo, 'docs', 'FEEDBACK.md'), 'w', encoding='utf8') as f:
             f.write('- 2026-11-14 (x): the help text is wrong.\n')
@@ -338,6 +340,7 @@ class PlanTest(Base):
             self.assertEqual(plan['dispatch'], [])
 
     def test_scoped_spawn_rechecks_after_slow_launch_intent_save(self):
+        self.work_tree()
         cfg = self.cfg()
         cfg['_now'], cfg['_sharing_machine_at'] = TEST_NOW, TEST_NOW.timestamp()
         cfg['workers']['pc'].update(model='qwen2.5-coder:7b', machine='nuc')
@@ -1039,6 +1042,7 @@ class PlanTest(Base):
         self.assertEqual(running.get('attempts'), [])
 
     def test_a_pid_write_failure_stops_the_child_and_stays_retryable(self):
+        self.work_tree()
         cfg = self.cfg()
         t = task('t1')
         child = mock.Mock(pid=4242)
@@ -1221,7 +1225,7 @@ class RoundTest(Base):
     def setUp(self):
         super().setUp()
         self.repo = os.path.join(self.tmp.name, 'repo')
-        os.makedirs(self.repo, exist_ok=True)
+        os.makedirs(self.repo)
         git(self.repo, 'init', '-q', '-b', 'main')
         git(self.repo, 'config', 'user.email', 'tester@example.invalid')
         git(self.repo, 'config', 'user.name', 'Tester')
@@ -1489,6 +1493,7 @@ class SurfaceTest(Base):
         self.assertFalse(any('sent to' in event for event in events))
 
     def test_persisted_run_identity_reaches_spawned_worker(self):
+        self.work_tree()
         cfg = self.cfg(ladder=['agy-gemini'], accounts=['agy-gemini'])
         cfg['machines'] = {}
         with backlog.locked(cfg) as data:

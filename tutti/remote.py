@@ -708,9 +708,9 @@ def runner_command(machine, track, command, mount='', identity=None, cpu_env=Fal
     command = rewrite(r, command)
     inner = f'{r["prelude"]} && {command}' if r.get('prelude') else command
     if r['kind'] == 'shell':
-        return f'bash -c {shlex.quote(inner)}'
+        return f'bash -c -- {shlex.quote(inner)}'
     if r['kind'] == 'native':   # Android (Termux): no Docker; niced so the phone stays responsive
-        return f'nice -n 10 bash -c {shlex.quote(inner)}'
+        return f'nice -n 10 bash -c -- {shlex.quote(inner)}'
     # a None value passes the variable through from the shell (a wireless device's ANDROID_SERIAL is picked at run time)
     env = ' '.join(f'-e {shlex.quote(k if v is None else f"{k}={v}")}' for k, v in r.get('env', {}).items())
     extra = ' '.join(shlex.quote(str(a)) for a in r.get('args', []))
@@ -719,7 +719,7 @@ def runner_command(machine, track, command, mount='', identity=None, cpu_env=Fal
     cpus = cpus_now(machine, r['cpus'])
     return (f'docker run --rm --memory={r["memory_gb"]}g --memory-swap={r["memory_gb"]}g --cpus={cpus} {env} {extra} {label}'
             f'--name tutti-{machine["name"]}-{track}-$RANDOM -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" '
-            f'{mount + " " if mount else ""}{shlex.quote(r["image"])} bash -c {shlex.quote(inner)}')
+            f'{mount + " " if mount else ""}{shlex.quote(r["image"])} bash -c -- {shlex.quote(inner)}')
 
 
 def slot_prefix(machine, cpu_zone=None):
@@ -810,7 +810,7 @@ def no_daemons(command):
     """A test or check never leaves Tutti's helper loops behind: TUTTI_NO_DAEMONS (tutti/procs.py) is set on the command
     itself (one word list, so it also follows a device's `env` and slot lock), so it reaches a container runner too, and
     an old branch's tests (before 0.16.1 set it) start none (t124)."""
-    return f'env TUTTI_NO_DAEMONS=1 bash -c {shlex.quote(command)}'
+    return f'env TUTTI_NO_DAEMONS=1 bash -c -- {shlex.quote(command)}'
 
 
 def run(cfg, machine, track, src, command, inputs=None, device=None, out=None, holds=()):

@@ -95,6 +95,17 @@ class Drafting(unittest.TestCase):
         r = scouts.load(self.cfg)['requests'][0]
         self.assertEqual((r['draft_tries'], r['fed']['why']), (triage.DRAFT_TRIES, 'no TUTTI-TASK line'))
 
+    def test_a_request_another_feeder_marked_fed_true_is_skipped(self):
+        # grokpatch marks its answered patch requests `fed: True` in the same list: draft_missing crashed on them with
+        # AttributeError ('bool' object has no attribute 'get'), its most frequent crash (t862)
+        with scouts.locked(self.cfg) as data:
+            data['requests'].append({'id': 'g1', 'kind': 'patch', 'status': 'answered', 'answer': 'diff', 'fed': True})
+        self.report()
+        drafted = 'TUTTI-TASK: guard the parser || sentry: ABC-1'
+        ev = triage.draft_missing(self.cfg, ask=lambda c, p, purpose: (drafted, 'pc-local'))
+        self.assertEqual(len(ev), 1)
+        self.assertIn('s1 Sentry report', ev[0])
+
 
 if __name__ == '__main__':
     unittest.main()

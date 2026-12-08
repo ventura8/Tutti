@@ -303,3 +303,25 @@ class PointsWording(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StaleOffersNoWork(unittest.TestCase):
+    """A stale reading (old, or rolled to 0 % after a reset nobody read) must not offer work: the dashboard showed Claude at
+    0 % with 'spend: 2 tasks' while its true week was 45 % used, and agy 'spend: 19 tasks' from a stale 5 h reading."""
+
+    def test_a_limited_window_with_a_stale_reading_offers_no_tasks(self):
+        entries = [r('2026-01-05T23:00Z', 10), r('2026-01-05T20:00Z', 30, 'agy')]   # the window's reading is 6 h old
+        s = pacing.account_state('agy', {**FIVE, 'stale_hours': 1}, entries, NOW, ACCOUNTS)
+        self.assertTrue(s['stale'])
+        self.assertIsNone(s['room_tasks'])
+        self.assertNotIn('spend:', s['action'])
+
+    def test_the_owners_account_rolled_to_zero_from_a_stale_reading_offers_no_tasks(self):
+        week = {**WEEK, 'stale_hours': 6}
+        entries = [r('2025-12-30T02:00Z', 63, 'claude')]   # last read in the previous week
+        from tutti import owner
+        ctx = owner.context({'accounts': ['claude'], 'schedule': {}, 'mode': 'auto'}, [], NOW)
+        s = planner.plan_alone(pacing.account_state('claude', week, entries, NOW), week, NOW, owner=ctx)
+        self.assertTrue(s['stale'])
+        self.assertIsNone(s['room_tasks'])
+        self.assertNotIn('spend:', s['action'])

@@ -138,7 +138,7 @@ the reading's tooltip. The graph selects an actual observation, not an interpola
 **Stale readings.** Missing, future-dated or old automatic measurements are marked stale instead of looking current.
 The dashboard and `tutti usage` identify the account and suggest checking the reader or producer and retrying
 `tutti usage refresh`; they do not ask for manual entry for an automatic account. This includes configured readers,
-implicit Codex/browser readers and reading files. The default freshness limit is six hours; `stale_hours` changes it. A reading older than that shows the verdict `stale` (never "on pace" or "ahead") and no tasks are offered on it.
+implicit Codex/browser readers and reading files. The default freshness limit is six hours; `stale_hours` changes it. A reading older than that shows the verdict `stale` (never "on pace" or "ahead") and no tasks are offered on it, also when the owner's plan or a weekly limit's plan would offer room, and also when a reset since the stale reading rolled it to 0 %.
 For automatic accounts `stale_hours: 0` keeps the failure indicator, so a broken reader is never silently
 shown as current. For manual accounts, `stale_hours: 0` still turns off the reminder; otherwise the dashboard offers
 manual entry and `tutti usage` suggests `tutti usage log`. An estimate or synthetic post-reset value does not refresh

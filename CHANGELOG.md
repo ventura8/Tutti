@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Usage: a stale reading no longer offers work through the planner. The owner's account (Claude) and the 5 h windows
+  under a weekly limit (agy) took their Do line and task count from the plan, which ignored `stale`: Claude showed 0 % with
+  "spend: about 2 bounded task(s)" from a reading 140 h old rolled to 0 at its reset, while its true week was 45 % used.
 - Autopilot: a repository path that is not a git work tree on the dispatching machine no longer burns attempts. After a
   `tutti move` the paths are rewritten to the target's home (`/home/<user>/Projects/tutti`) while the checkout may be
   missing there, so every attempt on every worker ended with "is not inside a git work tree" (t177, t202). The path is

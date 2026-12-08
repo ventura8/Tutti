@@ -335,6 +335,8 @@ def bind(own, limits, a, accounts, hours, now, owner=None, shift=None):
     if p['left'] <= 0:
         out.update(bound_by=p['limit'], room_tasks=None)
     out['action'] = agree(out, p, a, now)
+    if own.get('stale'):   # a stale reading (old, or rolled to 0 after a reset nobody read) offers no work: refresh it first
+        out.update(room_tasks=None, action=own['action'])
     return out
 
 
@@ -392,6 +394,6 @@ def plan_alone(s, a, now, rate=None, owner=None, shift=None):
     p = plan_single(s, a, now, rate, owner, shift)
     p['why'], p['rows'] = explain(s['name'], p, now), rows(p)
     out = {**s, 'quota_plan': p}
-    if owner or shift:   # the owner's account: the plan (reserve kept, the rest spread evenly) decides, not the even line
+    if (owner or shift) and not s.get('stale'):   # the owner's account: the plan (reserve kept, the rest spread evenly) decides
         out.update(room_tasks=p['tasks'] or None, action=agree(out, p, a, now))
     return out

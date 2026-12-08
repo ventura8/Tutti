@@ -176,6 +176,7 @@ include tests/test_household.py
 include tests/test_hygiene.py
 include tests/test_idlecheck.py
 include tests/test_intake.py
+include tests/test_integrations.py
 include tests/test_joblog.py
 include tests/test_jobprogress.py
 include tests/test_layout.py
@@ -374,6 +375,7 @@ include tutti/idlecheck.py
 include tutti/insights.py
 include tutti/install.py
 include tutti/intake.py
+include tutti/integrations.py
 include tutti/inuse.py
 include tutti/invites.py
 include tutti/jobfacts.py

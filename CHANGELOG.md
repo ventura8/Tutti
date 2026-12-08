@@ -9,6 +9,8 @@
 - CLI workers run on another machine while this one is in use or in its quiet hours: `workers.<w>.away_machines` names
   machines where the CLI is signed in; the worktree is copied there, the CLI runs with that machine's own sign-in, and its
   changes come back for the review and the check (t183, docs/WORKERS.md).
+- Slack and Discord: the owner's batches of questions from Tutti also go to an incoming webhook (`integrations.slack.url_env`,
+  `integrations.discord.url_env`; the URL stays a secret), mentions neutralised (t181, docs/NEEDS.md).
 - One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
   and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is
   not asked again that round) (t132).

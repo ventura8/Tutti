@@ -18,6 +18,7 @@ import copy
 import json
 import os
 import re
+import sys
 import threading
 import time
 import uuid
@@ -531,9 +532,20 @@ def deliver_chat(cfg, key, qs):
                                      'status': 'done', 'model': 'tutti', 'cards': []})
 
 
+def deliver_all(cfg, key, qs):
+    """The chat message, then for the owner the configured Slack and Discord webhooks (tutti/integrations.py, t181).
+    A webhook that fails is logged; the chat delivery stands."""
+    deliver_chat(cfg, key, qs)
+    if key != OWNER or not cfg.get('integrations'):
+        return
+    from . import integrations
+    for line in integrations.send(cfg, batch_text(qs)):
+        print(f'tutti: needs: {line}', file=sys.stderr)
+
+
 def tick(cfg, now=None, at_work_fn=None, send=None):
     """The dashboard's loop: each user's person-facing questions delivered when `due` says so. Returns event lines."""
-    now, at_work_fn, send = now or time.time(), at_work_fn or at_work, send or deliver_chat
+    now, at_work_fn, send = now or time.time(), at_work_fn or at_work, send or deliver_all
     events = []
     with locked(cfg) as data:
         users = sorted({q['user'] for q in data['questions'] if q['status'] == 'open' and not q.get('delivered')

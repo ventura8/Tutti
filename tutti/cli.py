@@ -1569,8 +1569,10 @@ def task_change(task, a):
         if value not in ('P0', 'P1', 'P2', 'P3', 'P4', 'P5'):
             raise backlog.BacklogError(f'priority: give P0 through P5: tutti backlog priority {task["id"]} P0')
         task['priority'] = int(value[1])
-        print(f'{task["id"]}: {value}')
+        print(f'{task["id"]}: {value}' + keep_notes(task, a))
         return 0
+    if a.action == 'note':   # a note changes no state a run holds: kept while it runs too
+        return session_change(task, a)
     if task['status'] == 'running':
         raise backlog.BacklogError(f'{task["id"]} is running (run {task.get("run")}): wait for it '
                                    f'(tutti wait run {task.get("run")}), then {a.action} it')
@@ -1581,20 +1583,28 @@ def task_change(task, a):
             raise backlog.BacklogError(f'{task["id"]} is {task["status"]}, not a candidate: only a suggested task is accepted')
         task['status'] = 'queued'
     elif a.action == 'retry':
-        task['notes'] = [*task.get('notes', []), *(a.note or [])]
         task.update(status='queued', parked=None)
     else:
         task.update(status='dropped' if a.action == 'rm' else 'done', closed_at=time.time())
-    print(f'{task["id"]}: {task["status"]}')
+    print(f'{task["id"]}: {task["status"]}' + keep_notes(task, a))
+
+
+def keep_notes(task, a):
+    """Every --note given with a change is saved on the task, whatever the action; the reply says how many, so a caller
+    never has to guess whether its note was kept."""
+    notes = [n for n in (a.note or []) if n and n.strip()]
+    if not notes:
+        return ''
+    task['notes'] = [*task.get('notes', []), *notes]
+    return f' ({len(notes)} note{"s" if len(notes) > 1 else ""} saved, {len(task["notes"])} in all)'
 
 
 def session_change(task, a):
     """claim, release or note of a task a session works on by hand (docs/INTAKE.md)."""
     who = a.who or os.environ.get('TUTTI_SESSION') or ''
     if a.action == 'note':
-        if not a.note:
+        if not [n for n in (a.note or []) if n and n.strip()]:
             raise backlog.BacklogError(f'note: give the progress with --note "<text>": tutti backlog note {task["id"]} --note "..."')
-        task['notes'] = [*task.get('notes', []), *a.note]
     elif a.action == 'claim':
         if not who:
             raise backlog.BacklogError(f'claim: say who works on it: tutti backlog claim {task["id"]} --who <session>')
@@ -1613,7 +1623,7 @@ def session_change(task, a):
             raise backlog.BacklogError(f'{task["id"]} is claimed by {task.get("claimed_by")}, not {who or "(no --who)"}: only that '
                                        'session releases it')
         task.update(status='queued', claimed_by=None, closed_at=time.time())
-    print(f'{task["id"]}: {task["status"]}' + (f' by {who}' if task['status'] == 'claimed' else ''))
+    print(f'{task["id"]}: {task["status"]}' + (f' by {who}' if task['status'] == 'claimed' else '') + keep_notes(task, a))
     return 0
 
 

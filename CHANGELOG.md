@@ -15,6 +15,11 @@
   queued with the fix named.
 - `tutti usage`: an inactive account (`enabled: false`, `never_use: true` or paused) no longer gets a stale-reading reminder;
   its reading still counts as stale, so a linked quota with an old reading is still refused by chat and conduct.
+- `tutti backlog show` prints an attempt's stored log tail indented under that attempt and labelled as recorded then, so a
+  past worker's traceback (such as `FileNotFoundError: cursor-agent`) no longer reads as a crash of the read-only command;
+  a regression test runs it with an empty PATH and no process allowed.
+- `tutti backlog`: every `--note` is saved, whatever the action (`note`, `accept`, `done`, `rm`, `priority`, `claim`,
+  `release`, `retry`), a note is kept on a running task too, and the reply says how many notes were saved.
 
 ## 0.31.34 (2026-12-03)
 

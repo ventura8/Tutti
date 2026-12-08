@@ -151,6 +151,7 @@ include tests/test_discovered.py
 include tests/test_diskroom.py
 include tests/test_dispatch.py
 include tests/test_doctor.py
+include tests/test_e2e_deps.py
 include tests/test_energy.py
 include tests/test_failover.py
 include tests/test_fairshare.py

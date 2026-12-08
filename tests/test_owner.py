@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 from tutti import config, dashboard, owner, planner
@@ -113,6 +114,12 @@ class ProfileTest(unittest.TestCase):
         row[2], row[3], row[4], row[20] = 1.0, 1.0, 1.0, 2.5
         self.assertEqual(owner.busiest(row, 3), {2, 3, 4})
 
+    def test_sparse_peaks_keep_one_stretch_even_across_midnight(self):
+        row = [0.0] * 24
+        row[23], row[0], row[10] = 2.0, 3.0, 1.0
+        kept = owner.busiest(row, 3)
+        self.assertEqual({h for h in kept if row[h]}, {23, 0})
+
     def test_an_impossible_vacation_date_is_refused_and_a_bad_saved_mode_is_auto(self):
         self.assertFalse(owner.valid_mode('vacation-until-2026-13-45'))
         reserve = [[0.0] * 24 for _ in range(7)]
@@ -172,6 +179,35 @@ class ModeTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_removing_a_date_leaves_the_writable_schedule_file_intact(self):
+        path = Path(self.tmp.name, 'config.yaml')
+        original = 'pacing:\n  schedule:\n    window: 09-17\n    hours: 6\n'
+        path.write_text(original)
+        self.cfg['_path'] = str(path)
+        self.cfg['pacing']['schedule'].update(window='09-17', hours=6)
+        payload = b'{"date":"2026-11-17","window":null,"hours":null}'
+        self.assertEqual(dashboard.save_owner(SimpleNamespace(cfg=self.cfg), payload)[0], 200)
+        self.assertEqual(path.read_text(), original)
+
+    def test_dashboard_date_edits_preserve_work_hours_and_other_dates(self):
+        collector = SimpleNamespace(cfg=self.cfg)
+        folder = config.state_dir(self.cfg)
+        owner.write(folder, window='09-17', hours=6)
+        self.cfg['pacing']['dates'] = {'2026-11-17': 'off', '2026-11-18': 'off'}
+        before = owner.owner_of(self.cfg, folder)['schedule']
+        for body, status, expected in (
+                (b'{"date":"2026-11-17","window":"18-22"}', 200, '18-22'),
+                (b'{"date":"2026-11-17","window":"invalid"}', 400, '18-22'),
+                (b'{"date":"2026-11-17","window":null,"hours":null}', 200, None)):
+            with self.subTest(body=body):
+                self.assertEqual(dashboard.save_owner(collector, body)[0], status)
+                current = owner.owner_of(self.cfg, folder)
+                self.assertEqual(current['schedule'], before)
+                dates = {'2026-11-18': 'off'}
+                if expected:
+                    dates['2026-11-17'] = expected
+                self.assertEqual(current['dates'], dates)
 
     def test_the_dashboard_sets_the_mode_and_the_schedule_and_refuses_bad_ones(self):
         self.assertEqual(dashboard.save_owner(SimpleNamespace(cfg=self.cfg), b'{"mode": "vacation-until-2026-12-01"}')[0], 200)

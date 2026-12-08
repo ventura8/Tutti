@@ -521,6 +521,17 @@ class Dashboard(Base):
         self.assertTrue(v['status']['send'])
         self.assertNotIn('folder', v['status'])
 
+    def test_set_consent_invalidates_cache_even_with_same_mtime(self):
+        self.assertFalse(telemetry.sending(self.folder))
+        path = os.path.join(self.folder, telemetry.CONSENT)
+        before = os.stat(path)
+        telemetry.set_consent(self.folder, True)
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertTrue(telemetry.sending(self.folder))
+        telemetry.set_consent(self.folder, False)
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertFalse(telemetry.sending(self.folder))
+
 
 if __name__ == '__main__':
     unittest.main()

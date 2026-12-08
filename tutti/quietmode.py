@@ -96,18 +96,57 @@ def quiet_dir(cfg):
     return os.path.join(config.state_dir(cfg), 'quiet')
 
 
+def _boot_time(proc='/proc'):
+    try:
+        with open(os.path.join(proc, 'stat'), encoding='utf8') as f:
+            for line in f:
+                if line.startswith('btime '):
+                    return float(line.split()[1])
+    except (OSError, IndexError, ValueError):
+        pass
+    return None
+
+
+def _pid_start(pid, proc='/proc'):
+    btime = _boot_time(proc)
+    if btime is None:
+        return None
+    try:
+        with open(os.path.join(proc, str(pid), 'stat'), encoding='utf8', errors='replace') as f:
+            ticks = int(f.read().rsplit(')', 1)[1].split()[19])
+        return btime + ticks / os.sysconf('SC_CLK_TCK')
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _pid_matches_file(pid, pid_path, proc='/proc'):
+    """False when `pid` is gone or started after `pid_path` was written (a reused pid after a crash or reboot)."""
+    if not os.path.isdir(os.path.join(proc, str(pid))):
+        return False
+    started = _pid_start(pid, proc)
+    if started is None:
+        return True
+    try:
+        return started <= os.path.getmtime(pid_path) + 5.0
+    except OSError:
+        return False
+
+
 def own_pids(cfg, proc='/proc'):
-    """The pids of Tutti's own running jobs here: `tutti quiet` (their `<log>.pid` files) and work-queue leases on `here`,
-    with every descendant."""
+    """The pids of Tutti's own running jobs here: `tutti quiet` (their `<log>.pid` files, verified against pid reuse) and
+    work-queue leases on `here`, with every descendant."""
     roots = set()
     d = quiet_dir(cfg)
     for name in os.listdir(d) if os.path.isdir(d) else []:
+        pid_path = os.path.join(d, name)
         if name.endswith('.pid') and not os.path.exists(os.path.join(d, name[:-4] + '.rc')):
             try:
-                with open(os.path.join(d, name), encoding='utf8') as f:
-                    roots.add(int(f.read().strip()))
+                with open(pid_path, encoding='utf8') as f:
+                    pid = int(f.read().strip())
             except (OSError, ValueError):
                 continue
+            if _pid_matches_file(pid, pid_path, proc):
+                roots.add(pid)
     try:
         from . import workq
         for lease in (workq.read(cfg).get('leases') or {}).values():
@@ -157,7 +196,8 @@ def _save(path, pids):
 
 
 def calm(pids, run=subprocess.run):
-    """nice 19 and idle I/O for these exact pids."""
+    """nice 19 and idle I/O for these exact pids (left in place after quiet ends: non-root cannot lower nice back, and nice 19
+    jobs still use full CPU when the machine is free)."""
     for pid in pids:
         try:
             os.setpriority(os.PRIO_PROCESS, pid, 19)

@@ -9,6 +9,7 @@
 - One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
   and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is
   not asked again that round) (t132).
+- Settings has a sticky category list that highlights the section in view and follows the search and changed-only filters (t170).
 - Services follow main: the dashboard (with its coordinator) and the failover round fetch origin's default branch (only from
   the configured origin) every `follow_main.minutes` and fast-forward their own checkout, then restart only that service; the
   main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is
@@ -23,6 +24,16 @@
 
 ### Fixed
 
+- Owner hours: removing or editing one date's reserve on the dashboard no longer resets the weekly work hours, and
+  sparse learned peaks keep one contiguous reserve window (t171).
+- Device leases: `prep.lease_script` clears lapsed claims and dead runs inside the `lease.lock` critical section, so two
+  concurrent requesters can no longer both win a lease (t117, t125). Telemetry: `set_consent` drops the consent cache, so a
+  toggle is read at once even when the file's timestamp did not change (t125).
+- Power/model tiers and quiet mode (t148): clear stale `picked`/`model` when an ollama retry finds no model; match `HEAVY_KINDS`
+  by whole tokens instead of substrings; treat unmeasured machines (`power == 0`) as not weak; align `model_tier` docstring with
+  the 2-3 bit threshold; guard `own_pids` against reused PIDs by checking process start time against the `.pid` file mtime;
+  check `LockedHint` and parse `uint64` explicitly in remote `IDLE`; validate `tutti quiet wait` timeout instead of raising
+  `ValueError`; patch `os.setpriority` in quiet-mode tests.
 - Security status reads open pull requests through the GitHub CLI and counts a missing code-scanning analysis as zero reports (t154).
 - Failover setup copies SSH routes to the backup main. `tutti failover check` reports a mismatched route (t158).
 - Usage refresh updates local Claude weekly all-models and Fable reading files from Claude Code's structured usage response.

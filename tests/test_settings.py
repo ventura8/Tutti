@@ -519,6 +519,24 @@ console.log(JSON.stringify({{ text: s.renderSettings({json.dumps(data)}).map(tex
         self.assertIn('Runs at once', page['text'])
         self.assertNotIn('Machine order', changed['text'])   # the filter shows only what differs from the defaults
 
+    def test_section_links_follow_visible_cards_and_scroll_position(self):
+        script = self.FAKE_DOM + """
+const assert = require('node:assert/strict');
+const s = require('./tutti/web/settings.js');
+const data = { sections: [{ id: 'empty', title: 'Empty', rows: [], groups: [{ title: 'Entries', entries: [] }] }] };
+const layout = s.renderSettings(data)[1];
+const [nav, content] = layout.kids;
+assert.deepEqual(nav.kids.map(link => link.attrs.href), ['#settings/secrets', '#settings/empty']);
+assert.deepEqual(content.kids.map(card => card.attrs.id), ['settings-secrets', 'settings-empty']);
+assert.ok(content.kids.every(card => card.attrs.tabindex === '-1'));
+s.SET.query = 'missing';
+assert.ok(!s.renderSettings(data).flatMap(tags).includes('nav'));
+const cards = [0, 100, 200].map(top => ({ getBoundingClientRect: () => ({ top }) }));
+assert.deepEqual([-10, 100, 250].map(offset => s.currentSection(cards, offset, false)), [0, 1, 2]);
+assert.equal(s.currentSection(cards, 100, true), 2);
+"""
+        subprocess.run(['node', '-'], cwd=ROOT, input=script, capture_output=True, text=True, check=True)
+
     def test_the_page_has_the_tab_and_the_worker_caches_it(self):
         with open(os.path.join(dashboard.WEB, 'index.html'), encoding='utf8') as f:
             page = f.read()

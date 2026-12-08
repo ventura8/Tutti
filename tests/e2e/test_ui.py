@@ -5,15 +5,32 @@ spacing. Layout (no overlap, no clipped or truncated text, no sideways scroll, e
 regions, reduced motion, icon names, form errors) and roles. docs/TESTING.md, *Browser tests*.
 
 Run: PYTHONPATH=tests python3 -m unittest discover -s tests/e2e   (scripts/check.sh runs it; TUTTI_UI_SHOTS=<folder> keeps screenshots)"""
+import importlib
 import os
 import re
+import sys
 import unittest
 
-import axe_playwright_python
 from harness import Dashboard
-from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def require_browser_deps():
+    """Load Playwright and axe-core, or fail with a clear install command (never skip)."""
+    try:
+        axe = importlib.import_module('axe_playwright_python')
+        pw = importlib.import_module('playwright.sync_api')
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            f'missing browser test dependency {exc.name!r} in {sys.executable}; '
+            'install dev requirements with `python3 -m pip install --require-hashes -r requirements-dev.txt && '
+            'python3 -m playwright install --only-shell chromium` (or run `bash scripts/check.sh`)'
+        ) from exc
+    return axe, pw.sync_playwright
+
+
+axe_playwright_python, sync_playwright = require_browser_deps()
 
 
 def read(path):

@@ -198,8 +198,13 @@ class LeaseTest(Base):
     def test_two_requesters_at_once_get_one_lease(self):
         self.fast()
         out = {}
-        threads = [threading.Thread(target=lambda w=w: out.__setitem__(w, self.bash(prep.lease_script(self.d, self.claim(w), 60, w))))
-                   for w in ('a', 'b')]
+        start = threading.Barrier(2)
+
+        def run(who):
+            start.wait()
+            out[who] = self.bash(prep.lease_script(self.d, self.claim(who), 60, who))
+
+        threads = [threading.Thread(target=run, args=(w,)) for w in ('a', 'b')]
         for t in threads:
             t.start()
         for t in threads:
@@ -209,6 +214,14 @@ class LeaseTest(Base):
             if os.path.exists(self.claim(w)):
                 os.remove(self.claim(w))
         self.bash(prep.release_script(self.d))
+
+    def test_lease_clears_lapsed_claims_inside_the_lock(self):
+        script = prep.lease_script(self.d, self.claim('a'), 60, 'a')
+        take = script.index('until mkdir ')
+        release = script.index('for r in ')
+        drop = script.index('rmdir ', take)
+        self.assertLess(take, release)
+        self.assertLess(release, drop)
 
 
 class PersonTest(Base):

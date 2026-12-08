@@ -355,6 +355,9 @@ the *Where Tutti runs* card says what stops while the laptop is gone, and how to
 
 ## Settings
 
+The category list stays on the left as you scroll and highlights the current section. On narrow screens the links scroll
+horizontally above the settings. Tab to a link and press Enter to focus its section. Search and **Changed from default** update the list.
+
 The **Settings** view (hamburger menu → Settings; `#settings`, or
 `#settings/<section or key>` to open at one) holds every key of `tutti.config.yaml`, grouped like the file: accounts and
 readings, workers, main agent, machines, devices, autopilot, pacing, autocompact, review, scouts, telemetry and

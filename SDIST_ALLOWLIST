@@ -150,6 +150,7 @@ tests/test_discovered.py
 tests/test_diskroom.py
 tests/test_dispatch.py
 tests/test_doctor.py
+tests/test_e2e_deps.py
 tests/test_energy.py
 tests/test_failover.py
 tests/test_fairshare.py

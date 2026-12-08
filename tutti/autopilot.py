@@ -1380,7 +1380,7 @@ UNTRUSTED_NOTE = ('Safety: this task was written from text this computer does no
 
 
 def repo_path(cfg, task):
-    return config.expand(settings(cfg)['repos'][task['repo']]['path'])
+    return config.repo_dir(settings(cfg)['repos'][task['repo']], task['repo'])
 
 
 class LaunchNotStarted(OSError):
@@ -1417,11 +1417,17 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
         log.write(f'autopilot: task {task["id"]} attempt {len(task["attempts"]) + 1} on {step_name}'
                   f'{"; " + choice["label"] if choice else ""}\n')
     check = acceptance(task, repo)
+    from . import bridge
+    jobs = bridge.jobs_machine(cfg)
+    try:   # on a bridged host the run's machine resolves its own checkout; here this machine's work tree must exist
+        where = config.expand(repo['path']) if jobs else repo_path(cfg, task)
+    except config.RepoMissing as e:
+        raise LaunchNotStarted(str(e)) from e
     argv = [sys.executable, remote.BIN, '--config', cfg['_path'], 'run', step['worker'],
             brief(task, repo) + '\n'.join(decisions.brief_lines(cfg))]
     if step['kind'] == 'ollama':
         from . import fleet
-        argv += [s for s in fleet.task_files(task) if not os.path.isdir(os.path.join(repo_path(cfg, task), s))]
+        argv += [s for s in fleet.task_files(task) if not os.path.isdir(os.path.join(where, s))]
         from . import power
         model = fleet.model_for(cfg['workers'][step['worker']], task, power.rates(cfg))   # the model the scheduler checked to fit
         if model:
@@ -1430,7 +1436,7 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
             task['picked'] = (f'{model["name"]} ({power.TIER_NAMES[tier]} tier: {why}) for a difficulty-'
                               f'{power.difficulty(task)} task on {step_name}')
             task['model'] = model['name']
-    argv += ['--repo', repo_path(cfg, task), '--track', TRACK_PREFIX + task['id'], '--id', run_id,
+    argv += ['--repo', where, '--track', TRACK_PREFIX + task['id'], '--id', run_id,
              '--remote-track', cfg['delegate']['remote_track']]
     check_where = ''
     if check:
@@ -1439,8 +1445,6 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
         argv += ['--check', check, '--check-where', check_where]
     argv += [f'--extra={x}' for x in step['args']]
     argv += ['--account', step['account']] if step['account'] else []
-    from . import bridge
-    jobs = bridge.jobs_machine(cfg)
     if jobs:   # the repositories and the workers' sign-ins are on another computer (docs/MOVE.md): the run happens there
         argv = [*argv[:4], 'bridge', 'exec', jobs, '--id', run_id, '--', *argv[4:]]
     with open(p['log'], 'a', encoding='utf8') as log:

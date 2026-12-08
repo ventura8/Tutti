@@ -68,6 +68,10 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def work_tree(self):
+        """The configured repository as a real (empty) work tree: dispatch checks this machine has it (config.repo_dir)."""
+        subprocess.run(['git', 'init', '-q', '-b', 'main', os.path.join(self.tmp.name, 'repo')], check=True, capture_output=True)
+
     def cfg(self, **ap):
         raw = {'project': {'state': self.state, 'worktrees': os.path.join(self.tmp.name, 'wt')},
                'machines': {'nuc': {'host': 'nuc.example'}},
@@ -336,6 +340,7 @@ class PlanTest(Base):
             self.assertEqual(plan['dispatch'], [])
 
     def test_scoped_spawn_rechecks_after_slow_launch_intent_save(self):
+        self.work_tree()
         cfg = self.cfg()
         cfg['_now'], cfg['_sharing_machine_at'] = TEST_NOW, TEST_NOW.timestamp()
         cfg['workers']['pc'].update(model='qwen2.5-coder:7b', machine='nuc')
@@ -1037,6 +1042,7 @@ class PlanTest(Base):
         self.assertEqual(running.get('attempts'), [])
 
     def test_a_pid_write_failure_stops_the_child_and_stays_retryable(self):
+        self.work_tree()
         cfg = self.cfg()
         t = task('t1')
         child = mock.Mock(pid=4242)
@@ -1487,6 +1493,7 @@ class SurfaceTest(Base):
         self.assertFalse(any('sent to' in event for event in events))
 
     def test_persisted_run_identity_reaches_spawned_worker(self):
+        self.work_tree()
         cfg = self.cfg(ladder=['agy-gemini'], accounts=['agy-gemini'])
         cfg['machines'] = {}
         with backlog.locked(cfg) as data:

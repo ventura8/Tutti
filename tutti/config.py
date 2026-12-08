@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 
 from . import files, slotcpus
@@ -1101,6 +1102,42 @@ def repo_priority(cfg, repo):
 
 def expand(p):
     return os.path.abspath(os.path.expanduser(p))
+
+
+class RepoMissing(OSError):
+    """An autopilot repository has no git work tree on this machine and none could be cloned."""
+
+
+def _work_tree(path, run):
+    try:
+        r = run(['git', '-C', path, 'rev-parse', '--is-inside-work-tree'], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0 and r.stdout.strip() == 'true'
+
+
+def repo_dir(repo, name='', run=subprocess.run):
+    """The work tree of an autopilot.repos entry on this machine. `path` may start with `~` (each machine's own home); a
+    path copied from another computer (`tutti move` rewrites homes but carries no checkouts) that is missing or empty is
+    cloned from the entry's `url`. Never clones over a folder that holds files."""
+    path = expand(repo['path'])
+    if _work_tree(path, run):
+        return path
+    url, key = repo.get('url'), f'autopilot.repos.{name or "<repo>"}'
+    empty = not os.path.exists(path) or (os.path.isdir(path) and not os.listdir(path))
+    if url and empty:
+        try:
+            r = run(['git', 'clone', '--quiet', '--', url, path], capture_output=True, text=True, timeout=900)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise RepoMissing(f'{path} is not a git work tree on this machine and cloning {url} failed ({e}): clone it there '
+                              f'by hand or fix {key}.path') from e
+        if r.returncode == 0:
+            return path
+        raise RepoMissing(f'{path} is not a git work tree on this machine and cloning {url} failed '
+                          f'({(r.stderr or "").strip()[:200]}): clone it there by hand or fix {key}.path')
+    hint = f'set {key}.url so Tutti clones it' if not url else 'the folder holds files, so Tutti did not clone over it'
+    raise RepoMissing(f'{path} is not a git work tree on this machine: clone the repository there, point {key}.path '
+                      f'at its checkout (`~/...` follows each machine\'s home), or {hint}')
 
 
 def state_dir(cfg):

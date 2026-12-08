@@ -183,7 +183,10 @@ def repo_path(cfg, task):
     repo = (cfg.get('autopilot') or {}).get('repos', {}).get(task['repo'])
     if not repo:
         raise PatchError(f'patch: {task["id"]} is for {task["repo"]}, which is not under autopilot.repos; add it there first')
-    return config.expand(repo['path'])
+    try:
+        return config.repo_dir(repo, task['repo'])
+    except config.RepoMissing as e:
+        raise PatchError(f'patch: {e}') from e
 
 
 def gather(cfg, task):

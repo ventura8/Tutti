@@ -6,6 +6,10 @@ dashboard's own: the running dashboard's last round (`<state>/dashboard-state.js
 5 minutes old, so the screen fills at once; otherwise one look at every host made here. It refreshes every 15 seconds and on
 `r`.
 
+In **Tasks**, a queued task that cannot start says why before its title (t243): `[blocked until t1 lands]`,
+`[merged into t9]`, `[waits for its group]`, or `[with t4]` for a task that starts together with others. The full
+picture is `tutti backlog deps <id>` and the dashboard's Board.
+
 ## Keys
 
 The footer of every screen lists its keys; `?` shows them all.

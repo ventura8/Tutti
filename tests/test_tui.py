@@ -17,6 +17,31 @@ STATE = {'version': '0.31.12', 'summary': {'running': 3, 'stalled': 1, 'free_slo
          'agents': [{'name': 'codex', 'state': 'ready', 'record': '268 runs, 2 passed'}]}
 
 
+class Links(unittest.TestCase):
+    """t243: the Tasks view says why a queued task waits, or which tasks it goes with; a free task has no note."""
+    def test_a_blocked_task_says_what_it_waits_for(self):
+        state = {'tasks': [{'id': 't2', 'title': 'second', 'status': 'queued', 'held': 'blocked until t1 lands (depends_on)'},
+                           {'id': 't3', 'title': 'third', 'status': 'queued', 'group': ['t4']},
+                           {'id': 't5', 'title': 'free', 'status': 'queued'}]}
+        text = '\n'.join(tui.render('tasks', state, 120, 24, {'tab': 1}))
+        self.assertIn('t2 [blocked until t1 lands] second', text)
+        self.assertIn('t3 [with t4] third', text)
+        self.assertIn('t5 free', text)
+        self.assertEqual(tui.links({'held': 'merged into t9: it lands with that task'}), '[merged into t9] ')
+
+    def test_load_carries_the_holds_and_groups(self):
+        import tempfile
+        tasks = [{'id': 't1', 'title': 'a', 'status': 'queued'}, {'id': 't2', 'title': 'b', 'status': 'queued', 'depends_on': ['t1']},
+                 {'id': 't3', 'title': 'c', 'status': 'queued', 'together_with': ['t4']}, {'id': 't4', 'title': 'd', 'status': 'queued'}]
+        from tutti import dashboard
+        with tempfile.TemporaryDirectory() as d, mock.patch('tutti.backlog.load', return_value={'tasks': tasks}), \
+                mock.patch.object(dashboard, 'Collector', return_value=mock.Mock(snapshot=lambda: {})) as made:
+            made.SNAPSHOT_FILE = 'none.json'
+            got = {t['id']: t for t in tuicmd.load({'project': {'state': d}})['tasks']}
+        self.assertIn('blocked until t1', got['t2']['held'])
+        self.assertEqual((got['t1']['held'], got['t3']['group'], got['t1']['group']), ('', ['t4'], []))
+
+
 class Render(unittest.TestCase):
     def test_every_view_fits_80x24_and_a_small_terminal(self):
         for view in tui.VIEWS:

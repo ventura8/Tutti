@@ -4,8 +4,8 @@
   `%LOCALAPPDATA%\\tutti\\idle.txt` (`<seconds since last input> <locked 0|1> <unix time>`) every 30 s. GetLastInputInfo only
   answers for the session that calls it, and `query user` reports IDLE TIME `none` for a console session no matter how long
   nobody touched it (w5090, 2026-11-16: always "someone is at its keyboard"), so both the ssh session and `query user` are wrong;
-- LibreHardwareMonitor (winget, else choco), started minimised to the tray at logon by a scheduled task with highest
-  privileges (created once from the elevated ssh session: no prompt), with its web server on 127.0.0.1:8085 only, whose
+- LibreHardwareMonitor (winget, else choco, both pinned to LHM_VERSION; each checks the installer's hash), started
+  minimised to the tray at logon by a scheduled task with highest privileges (created once from the elevated ssh session: no prompt), with its web server on 127.0.0.1:8085 only, whose
   data.json gives the CPU package temperature and power (0.9.x dropped the WMI namespace).
 
 `ensure(machine)` is idempotent and runs at most once an hour per machine."""
@@ -55,10 +55,10 @@ function FindLhm { Get-ChildItem -Recurse -Filter LibreHardwareMonitor.exe -Erro
     "$env:ProgramData\chocolatey\lib" | Select-Object -First 1 -ExpandProperty FullName }
 $exe = FindLhm
 if (-not $exe) {
-    winget install --id LibreHardwareMonitor.LibreHardwareMonitor -e --silent --source winget --disable-interactivity `
+    winget install --id LibreHardwareMonitor.LibreHardwareMonitor -e --version __LHMVER__ --silent --source winget --disable-interactivity `
         --accept-package-agreements --accept-source-agreements | Out-Null
     if ($LASTEXITCODE -ne 0 -and (Get-Command choco -ErrorAction SilentlyContinue)) {
-        choco install librehardwaremonitor -y --no-progress | Out-Null }
+        choco install librehardwaremonitor --version __LHMVER__ -y --no-progress | Out-Null }
     $exe = FindLhm
 }
 if ($exe) {
@@ -74,6 +74,9 @@ if ($exe) {
 } else { 'no LibreHardwareMonitor: winget and choco failed' }
 '''
 
+# The LibreHardwareMonitor release installed; bump it deliberately (t182) after checking the new data.json still parses.
+LHM_VERSION = '0.9.6'
+
 READ_LHM = 'curl.exe -s --max-time 5 http://127.0.0.1:8085/data.json'
 READ_IDLE = 'type "%LOCALAPPDATA%\\tutti\\idle.txt"'
 EVERY = 3600
@@ -85,7 +88,7 @@ _done = {}
 def setup_script():
     """One line for `powershell -Command -` (which runs stdin line by line and breaks multi-line blocks)."""
     idle = base64.b64encode(IDLE_PS1.encode()).decode()
-    body = SETUP.replace('__IDLE__', idle).replace('__LHMCFG__', LHM_CONFIG)
+    body = SETUP.replace('__IDLE__', idle).replace('__LHMCFG__', LHM_CONFIG).replace('__LHMVER__', LHM_VERSION)
     return f"iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{base64.b64encode(body.encode()).decode()}')))\n"
 
 

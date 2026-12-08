@@ -60,6 +60,9 @@ power sensor, unavailable ones left out) with the biggest users, and each Tutti 
 id has the machine's name as a word (`sensor.nuc_plug_power` is `nuc`'s), or the one `home_assistant.plugs.<machine>`
 names, e.g. `{w5090: sensor.pc_plug_power}`.
 
+Its roles follow what it offers (t233): always `home-automation-hub`, plus `presence-source` when it reports a
+person, `power-meter` when it has a live power sensor and `machine-power-meter` when a Tutti machine's plug is found.
+
 ## Set up a found computer
 
 A computer on the **Discovered** tab has **Set up**: one command to run in a terminal here (t225, `tutti/hostsetup.py`):

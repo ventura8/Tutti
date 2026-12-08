@@ -264,7 +264,7 @@ def stop_reading(machine, probe):
     if floor is None:
         return None, '', None
     cpu, gpu, crit = _sensors(probe)
-    limit = max(floor, (crit or 0) - 2) if heat.get('use_cpu_crit', True) else floor
+    limit = max(floor, (crit or 0) - 2) if heat.get('use_cpu_crit', False) else floor
     readings = ((cpu, 'CPU', limit), (gpu, 'GPU', floor))
     return max((r for r in readings if r[0] is not None), key=lambda r: r[0] - r[2], default=(None, '', None))
 

@@ -727,7 +727,7 @@ def slot_prefix(machine, cpu_zone=None):
     names = {'stop_c': 'HEAT_STOP_C', 'cap_c': 'HEAT_CAP_C', 'hot_slots': 'HOT_SLOTS'}
     extra = ''.join(f' {names[k]}={heat[k]:g}' if k == 'stop_c' else f' {names[k]}={int(float(heat[k]))}'
                     for k in names if heat.get(k) is not None)
-    if heat.get('stop_c') is not None and heat.get('use_cpu_crit', True):
+    if heat.get('stop_c') is not None and heat.get('use_cpu_crit', False):
         extra += f' CPU_CRIT_MC="$({CPU_CRIT})"'
     if machine.get('household_shared'):
         extra += ' SLOT_SHARED=1'   # lock files every member's login can open (docs/HOUSEHOLD.md, shared machines)

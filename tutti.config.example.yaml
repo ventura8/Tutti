@@ -21,7 +21,7 @@ machines:
     host: gpu-box.example
     slots: 2
     max_load_ratio: 0.5               # fit only while its load is under half its cores
-    heat: {cap_c: 85, stop_c: 98, hot_slots: 1}   # one run at 85 C or more, 98 C stop floor (use_cpu_crit: false for a fixed CPU limit)
+    heat: {cap_c: 85, stop_c: 98, hot_slots: 1}   # one run at 85 C or more, 98 C stop floor (use_cpu_crit: true opts in to the sensor's critical limit)
     yield_file: ~/.tutti/yield        # while this file exists, tutti sends the machine nothing new
   # win-box:                          # a Windows machine, commands run in its WSL
   #   host: win-box.example

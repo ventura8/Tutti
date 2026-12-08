@@ -63,6 +63,8 @@ class HeatCapAtStart(unittest.TestCase):
         probe = routing.parse_probe(f'1 0 2 0 102000 80 - - - {critical}')
         machine = {'heat': {'stop_c': 92}}
         self.assertEqual(probe.cpu_crit_c, 105)
+        self.assertIn('92 C or more', routing.heat_unfit(machine, probe))   # the fixed stop is the default
+        machine['heat']['use_cpu_crit'] = True
         self.assertEqual(routing.heat_unfit(machine, probe), '')
         probe.temp = 103
         self.assertIn('103 C or more', routing.heat_unfit(machine, probe))
@@ -71,11 +73,11 @@ class HeatCapAtStart(unittest.TestCase):
         probe.gpu_temp = None
         machine['heat']['use_cpu_crit'] = False
         self.assertIn('92 C or more', routing.heat_unfit(machine, probe))
-        machine['heat'] = {'stop_c': 104}
+        machine['heat'] = {'stop_c': 104, 'use_cpu_crit': True}
         self.assertEqual(routing.heat_unfit(machine, probe), '')
 
     def test_guard_watchdog_and_may_run_share_the_sensor_limit(self):
-        machine = {'name': 'builder', 'heat': {'stop_c': 92, 'resume_after_s': 0}}
+        machine = {'name': 'builder', 'heat': {'stop_c': 92, 'resume_after_s': 0, 'use_cpu_crit': True}}
         machines = {'builder': machine}
         row = {'temp_c': 103, 'cpu_crit_c': 105}
         probes = {'builder': row}

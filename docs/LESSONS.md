@@ -765,3 +765,8 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   planner paths keep the stale reminder and offer nothing; a test per path.
 - `heat.use_cpu_crit` stays opt-in and the fixed `stop_c` (98 °C) the default (2026-12-08): a full-load crash on the PC was under investigation when the
   sensor limit landed. It was later traced to NVIDIA's display driver (`nvlddmkm.sys` 621.40, a kernel stack overflow), not to heat; raising the limit stays opt-in only.
+- **A service must not run from a checkout agents use** (2026-12-08). The laptop's dashboard ran from the household checkout,
+  which had been left on an old feature branch, so `self-update` refused to pull and merged fixes never reached it for hours;
+  the NUC's failover ran from a plain copy last refreshed on 16 Nov. Nothing showed it. Fix: every service follows origin's
+  main from its own dedicated checkout (`tutti follow-main setup`), the main refreshes the backup's copy whenever its commit
+  changes, and the Machines card shows each service's version and commit with why it is stale or failed.

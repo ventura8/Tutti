@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from . import routing, slotcpus, tz, worktree
+from . import followmain, routing, slotcpus, tz, worktree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # a checkout or a release has scripts/ beside the package; a uv or pipx install ships them inside it (pyproject.toml)
@@ -20,6 +20,7 @@ SCRIPTS = os.path.join(ROOT, 'scripts') if os.path.isdir(os.path.join(ROOT, 'scr
     os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts')
 SLOT_SCRIPT = os.path.join(SCRIPTS, 'slot.sh')
 BIN = os.path.join(ROOT, 'bin', 'tutti')
+FOLLOW_PROBE = followmain.PROBE
 SSH = ['ssh', '-o', 'LogLevel=ERROR']
 BATCH = 'BatchMode=yes'                        # never a password prompt: a key works, or the machine counts as down
 QUICK = ('-o', 'ConnectTimeout=5', '-o', BATCH)
@@ -428,6 +429,8 @@ def probe_script(machine):
             f'{containers_script(machine)}'
             f'{capped_script(machine)}'
             f'{termux_readings(machine)}'
+            # each Tutti service's record (`V <json>`): its version and commit, and whether it follows main (tutti/followmain.py)
+            f'{FOLLOW_PROBE}'
             # the machine's own time zone (`Z <name or zoneinfo path>`): its quiet hours are read in its local time
             f'echo "Z $({tz.remote_command()})"; '
             # Android may refuse /proc/loadavg (SELinux): the load is then 0, not a broken line
@@ -649,6 +652,7 @@ def _probe(machine, timeout, windows_fn, idle_fn):
     if machine['transport'] == 'android':
         from . import devices
         p.readings = devices.parse_readings('\n'.join(lines[:-1]), prefix='R ')
+    p.services = followmain.parse(lines[:-1])
     p.capped_cpus = next((float(line[2:]) for line in lines[:-1] if line.startswith('K ') and _number(line[2:])), 0.0)
     if p.reachable and p.temp is None and machine['transport'] == 'wsl':
         p.temp, p.temp_note = windows_fn(machine)

@@ -115,6 +115,10 @@ DEFAULTS = {
     # self_update: Tutti installs its newest checksummed release at login and once a day from the dashboard (docs/INSTALL.md);
     # enabled: false is the opt-out
     'self_update': {'enabled': True},
+    # follow_main: every Tutti service fast-forwards its own checkout to origin's default branch every `minutes` and restarts
+    # onto it (docs/INSTALL.md, *Services follow main*); origin: optional, the only URL it may fetch from; dir: the dedicated
+    # checkout `tutti follow-main setup` makes
+    'follow_main': {'enabled': True, 'minutes': 5, 'dir': '~/.tutti-service/tutti'},
     # vpn: optional (docs/NETWORK.md). prefer: which one `tutti vpn setup` sets up (tailscale or wireguard); Tutti never needs one
     'vpn': {'prefer': 'tailscale', 'wireguard': {'port': 51820, 'subnet': 'auto', 'hub': None, 'endpoint': None}},
     # member_shell: members' runs on this login's shared machines may use a shell runner (default: a container only)

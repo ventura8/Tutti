@@ -154,6 +154,7 @@ tests/test_fairshare.py
 tests/test_files.py
 tests/test_fill.py
 tests/test_fleet.py
+tests/test_followmain.py
 tests/test_github.py
 tests/test_grokpatch.py
 tests/test_groksetup.py
@@ -337,6 +338,7 @@ tutti/fairshare.py
 tutti/files.py
 tutti/fill.py
 tutti/fleet.py
+tutti/followmain.py
 tutti/github.py
 tutti/githubcmd.py
 tutti/grokpatch.py

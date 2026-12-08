@@ -182,6 +182,7 @@ tests/test_limit_heat_e2e.py
 tests/test_limits.py
 tests/test_linkheal.py
 tests/test_local_share.py
+tests/test_local_vram.py
 tests/test_machine_card.py
 tests/test_max_effort.py
 tests/test_mayrun.py

@@ -119,8 +119,8 @@ brief:
 # Quotas to pace. `resets` is any one known reset time (UTC, or with an offset or a zone: 2026-01-03 04:00 Europe/Bucharest); `window` repeats it: 5h, 7d, 2w or monthly.
 accounts:
   claude: {window: 7d, resets: '2026-01-03T02:00Z', lead_hours: 1, share: 1.0, source: the usage page,
-           match: {command: '\bclaude\b'},   # no CLI prints the plan's %: a limit message ("resets 3pm") still logs it as spent
-           reading_file: ~/.local/state/tutti/claude-usage.json,   # the orchestrator writes {"used": 42} here from its own tool
+           match: {command: '\bclaude\b'},   # limit messages in job output also feed pacing
+           reading_file: ~/.local/state/tutti/claude-usage.json,   # refreshed from Claude Code by the usage reader
            stale_hours: 2}                  # a reading by hand older than this gets a reminder
   # Cursor's two meters come from its own account call, signed in with cursor-agent's login (docs/USAGE-PACING.md): no owner
   # click; the reading names the billing cycle's end, which then anchors the window.

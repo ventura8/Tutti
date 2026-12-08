@@ -346,8 +346,11 @@ class CliTest(unittest.TestCase):
     def test_test_input_is_copied_first_and_named_in_tutti_inputs(self):
         tree = os.path.join(self.d, 'track')
         os.makedirs(tree)
-        rc, _, err = self.tutti('test', '--on', 'here', '--input', self.src, '--dir', tree, 'track',
-                                'test -f "$TUTTI_INPUTS/data.bin"')
+        sensor = write(os.path.join(self.d, 'zone', 'temp'), b'45000\n')
+        with mock.patch.dict(os.environ, {'THERMAL_GLOB': sensor, 'NVIDIA_SMI': 'none'}), \
+                mock.patch('tutti.remote.probe', return_value=routing.Probe(reachable=True, free=1, temp=45.0)):
+            rc, _, err = self.tutti('test', '--on', 'here', '--input', self.src, '--dir', tree, 'track',
+                                    'test -f "$TUTTI_INPUTS/data.bin"')
         self.assertEqual(rc, 0, err)
         self.assertIn('inputs on here: data.bin (sent)', err)
         self.assertFalse([f for f in os.listdir(os.path.join(self.d, 'cache', files.META)) if '.pin-' in f])

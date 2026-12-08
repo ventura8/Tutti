@@ -277,7 +277,14 @@ class DeviceRunTest(unittest.TestCase):
             json.dump({'project': {'state': os.path.join(t, 'state'), 'worktrees': t},
                        'machines': {'here': {'host': 'local', 'slots': 1, 'min_free_gb': 0, 'lock_prefix': os.path.join(t, 'slot-')}},
                        'devices': {'pixel': {'serial': 'R58', 'lock': self.lock}}}, f)
-        self.env = {**os.environ, 'PATH': f'{bindir}:{os.environ["PATH"]}', 'SLOT_POLL': '0.1'}
+        zone = os.path.join(t, 'thermal_zone0')
+        os.makedirs(zone)
+        with open(os.path.join(zone, 'type'), 'w') as f:
+            f.write('x86_pkg_temp\n')
+        sensor = os.path.join(zone, 'temp')
+        with open(sensor, 'w') as f:
+            f.write('45000\n')
+        self.env = {**os.environ, 'PATH': f'{bindir}:{os.environ["PATH"]}', 'SLOT_POLL': '0.1', 'THERMAL_GLOB': sensor}
 
     def tutti(self, *args, **kw):
         return subprocess.Popen([sys.executable, os.path.join(ROOT, 'bin', 'tutti'), '--config', self.cfg, *args], cwd=self.tree,

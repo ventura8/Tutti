@@ -100,15 +100,25 @@ except Codex accounts, which default to the Codex app-server. Set `reader.format
 The dashboard's **Add a reading** still opens the page and a short form for a manual correction. `worker` names the worker
 whose card shows this account.
 
-Two more sources for what no CLI prints:
+Two more ways to collect readings:
 
-- **A reading file** (`reading_file: <path>`): an orchestrator that knows an account's % from its own tool (Claude Code's
-  usage, which no CLI prints) writes `42`, or `{"used": 42, "resets": "2026-11-21T01:59Z"}`, to that file. `tutti usage`
+- **A reading file** (`reading_file: <path>`): an orchestrator that knows an account's % from its own tool writes
+  `42`, or `{"used": 42, "resets": "2026-11-21T01:59Z"}`, to that file. `tutti usage`
   and every dashboard probe log each new version of the file once (`source: file`). `tutti usage log claude 42` does the
   same from a shell.
 - **The reading helper** (docs/DASHBOARD.md): a bookmarklet that reads the spend from the provider's page the owner has
   open, signed in, and saves it in one click. It reads only the page's visible text, never cookies or tokens; automatic
   page readings use that same extractor in the scoped Work browser.
+
+**Claude weekly usage.** With a local `reading_file`, the accounts named `claude` and `claude-fable` automatically
+read the all-models and Fable weekly windows respectively. For other account names set `claude_usage_bucket` to
+`seven_day` or `fable`. Point both accounts at the same file to keep both readings together. An explicit `reader`,
+`reading_from` or `read_on` takes precedence. Run the dashboard on the machine signed into the matching Claude account.
+
+Dashboard probes request usage at most every 15 minutes. **Refresh readings** and `tutti usage refresh` request it immediately.
+Tutti asks the installed `claude` for structured `get_usage` data with transcript scanning disabled. Claude handles its own login.
+Each reported window gets its own percentage, observation time and UTC reset. A missing Fable window, cached-only answer,
+unsupported CLI or failed request leaves the affected observation at its original time. Check Claude Code's `/usage` and retry.
 
 **Accounts that cannot run work are never spend targets.** An account with no `worker:` (a reader only, or a weekly limit that
 bounds another account), with `enabled: false` or paused, or with `never_use: true` (the owner said never to use it) gets no room

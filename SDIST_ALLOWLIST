@@ -299,6 +299,7 @@ tutti/chat.py
 tutti/chatctl.py
 tutti/chatrun.py
 tutti/claudework.py
+tutti/claudeusage.py
 tutti/cli.py
 tutti/clientmode.py
 tutti/codexusage.py

@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import browserusage, codexusage, config, cursorusage, pacing
+from . import browserusage, claudeusage, codexusage, config, cursorusage, pacing
 
 READER_TIMEOUT = 90
 SCAN_DAYS = 2
@@ -339,6 +339,8 @@ class Readers:
         self.cache = {}   # command tuple -> (when, data, problem)
         self.backoff = {}   # command tuple -> how many intervals to wait now (1 .. BACKOFF_MAX)
         self.runs = 0   # reader commands run, for `tutti dashboard` measurements
+        self.claude_checked = None
+        self.claude_problems = {}
         self.scanned = {}   # job log -> mtime already scanned
 
     def every_minutes(self, spec):
@@ -478,15 +480,25 @@ class Readers:
             return used, None
         return used, not_started(resets, a.get('window'), now)
 
+    def refresh_claude(self, accounts, now, force):
+        files = claudeusage.targets(accounts)
+        if files and (force or self.claude_checked is None or self.clock() - self.claude_checked >= 900):
+            self.claude_problems = claudeusage.refresh(files, now or datetime.fromtimestamp(self.clock(), timezone.utc))
+            self.claude_checked = self.clock()
+        return {name: {'plan': None, 'used': None, 'resets': None, 'every_minutes': 15, 'problem': problem}
+                for name, problem in self.claude_problems.items()}
+
     def read_all(self, now=None, force=False):
         """Every account with a reader or plan. Pass the `now` the readings will be recorded at."""
         accounts = {n: a or {} for n, a in self.cfg['accounts'].items()}
-        out = {}
+        out = self.refresh_claude(accounts, now, force)
         for n, a in accounts.items():
             if not (automatic_reader(n, a) or a.get('plan')):
                 continue
             try:
-                out[n] = self.read(n, a, now, force)
+                result = self.read(n, a, now, force)
+                result['problem'] = result.get('problem') or out.get(n, {}).get('problem')
+                out[n] = result
             except Exception as e:   # one broken account never stops the others' readings
                 out[n] = {'plan': None, 'used': None, 'resets': None, 'every_minutes': None,
                           'problem': f'accounts.{n}: {type(e).__name__}: {e}'}
@@ -726,17 +738,8 @@ def piggyback(cfg, worker, lines, now):
         if a.get('worker') != worker and name != worker or not a.get('reading_file') or a.get('reading_from'):
             continue
         f = config.expand(a['reading_file'])
-        try:
-            with open(f, encoding='utf8') as fh:
-                data = json.load(fh)
-        except (OSError, ValueError):
-            data = {}
-        data = data if isinstance(data, dict) and 'used' not in data else {}
-        data[name] = {'used': got[0], 'at': now.isoformat(), **({'resets': got[1].isoformat()} if got[1] else {})}
-        tmp = f + '.tmp'
-        with open(tmp, 'w', encoding='utf8') as fh:
-            json.dump(data, fh)
-        os.replace(tmp, f)
+        row = {'used': got[0], 'at': now.isoformat(), **({'resets': got[1].isoformat()} if got[1] else {})}
+        claudeusage.merge(f, {name: row})
         return name
     return None
 
@@ -747,8 +750,8 @@ def note_usage(cfg, worker, source, say=None, now=None):
     say = say or (lambda m: sys.stderr.write(f'tutti: {m}\n'))
     try:
         return piggyback(cfg, worker, source, now or datetime.now(timezone.utc))
-    except (OSError, KeyError, TypeError) as e:
-        say(f'could not record the usage {worker} reported into its reading file ({e}); check accounts.<n>.reading_file')
+    except (OSError, KeyError, TypeError, ValueError, OverflowError) as e:
+        say(f'could not record the usage {worker} reported into its reading file ({type(e).__name__}); check accounts.<n>.reading_file')
         return None
 
 

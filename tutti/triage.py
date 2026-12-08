@@ -119,12 +119,19 @@ def draft_prompt(report):
             'high or critical>. Write nothing else, and no line when nothing needs a fix.\n\n' + str(report)[:8000])
 
 
+def fed_why(r):
+    """Why triage marked a request fed: its `fed` is a dict here, but other feeders mark theirs `fed: True` in the same
+    list (tutti/grokpatch.py), which made draft_missing crash with AttributeError (t862)."""
+    fed = r.get('fed')
+    return fed.get('why') if isinstance(fed, dict) else None
+
+
 def draft_missing(cfg, ask=None):
     """Sentry triage through Tutti's own AI (tutti/brain.py: the best free local model, then online within pacing): a
     report the scout wrote without TUTTI-TASK lines gets them drafted, then fed again. The model is asked outside the scouts'
     lock. Returns event lines."""
     from . import brain, scouts
-    todo = [dict(r) for r in scouts.load(cfg)['requests'] if (r.get('fed') or {}).get('why') == 'no TUTTI-TASK line'
+    todo = [dict(r) for r in scouts.load(cfg)['requests'] if fed_why(r) == 'no TUTTI-TASK line'
             and r.get('answer') and not r.get('drafted') and int(r.get('draft_tries') or 0) < DRAFT_TRIES][:DRAFT_MAX]
     drafted = {r['id']: checked_lines(r['answer'], (ask or brain.ask)(cfg, draft_prompt(r['answer']), 'triage')) for r in todo}
     if not drafted:

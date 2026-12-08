@@ -5,7 +5,6 @@ import subprocess
 import unittest
 from pathlib import Path
 
-
 APP = Path(__file__).resolve().parents[1] / 'tutti' / 'web' / 'app.js'
 RENDER_LINK = """
 const fs = require('fs');

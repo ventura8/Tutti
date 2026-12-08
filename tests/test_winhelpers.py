@@ -1,7 +1,7 @@
 """Windows helpers: presence from the console session's own input, and LibreHardwareMonitor's CPU reading."""
 import base64
-import re
 import json
+import re
 import unittest
 from unittest import mock
 

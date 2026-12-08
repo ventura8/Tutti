@@ -235,6 +235,7 @@ include tests/test_shared_status.py
 include tests/test_shared_worker_args.py
 include tests/test_shift_to_cheap.py
 include tests/test_ship.py
+include tests/test_sleepwatch.py
 include tests/test_slot.py
 include tests/test_slot_holders.py
 include tests/test_slotcpus.py

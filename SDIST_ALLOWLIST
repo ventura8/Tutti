@@ -234,6 +234,7 @@ tests/test_shared_status.py
 tests/test_shared_worker_args.py
 tests/test_shift_to_cheap.py
 tests/test_ship.py
+tests/test_sleepwatch.py
 tests/test_slot.py
 tests/test_slot_holders.py
 tests/test_slotcpus.py

@@ -754,3 +754,7 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   now only shares the Gemini group's quota), so the `agy-gemini-argon` reader turned Unreadable and `tutti usage` said "the
   last reading is 354.8 h old" for two weeks. An account that is `enabled: false`, `never_use: true` or paused takes no work,
   so `pacing.staleness` gives its old reading no reminder (it stays stale, so a linked `never_use` quota still blocks chat and conduct); retire an account with those flags instead of deleting it.
+- **Stale means no offer, on every path** (2026-12-08). `pacing` cleared the room of a stale reading, but the planner's
+  owner path (`plan_alone`) and the weekly-limit path (`bind`) set the room and the Do line again from their plan. A Claude
+  reading 140 h old, rolled to 0 % at its reset, read "spend: about 2 tasks" while the true week stood at 45 %. Fix: both
+  planner paths keep the stale reminder and offer nothing; a test per path.

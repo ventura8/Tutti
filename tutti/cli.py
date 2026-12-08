@@ -432,10 +432,12 @@ TEST_LISTS = {'--fetch': 'fetch', '--input': 'input', '--hold-device': 'hold_dev
 
 
 def late_options(a):
-    """Options written after the track (`tutti test MyApp --on pc -- cmd`), flags and valued ones in any order, are taken as options, up to a `--`
+    """Options written after the track (`tutti test MyApp --on pc -- cmd`), flags and valued ones in any order,
+    are taken as options, up to a `--`
     or the first word that is not one of them; the rest is the command, and a lone `--` before it is dropped."""
     words, i = list(a.command or []), 0
-    while i < len(words) and (words[i] in TEST_FLAGS or (words[i] in TEST_OPTIONS or words[i] in TEST_LISTS) and i + 1 < len(words)):
+    valued = TEST_OPTIONS.keys() | TEST_LISTS.keys()
+    while i < len(words) and (words[i] in TEST_FLAGS or words[i] in valued and i + 1 < len(words)):
         flag = words[i]
         if flag in TEST_FLAGS:   # flags and valued options mix in any order (`--on pc --only -- cmd`)
             a.only, i = True, i + 1

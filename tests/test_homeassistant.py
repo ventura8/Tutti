@@ -162,3 +162,16 @@ class Found(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RolesT233(unittest.TestCase):
+    def test_roles_follow_what_it_offers(self):
+        from tutti import homeassistant as ha
+        names = [r['role'] for r in ha.roles({'people': [{'name': 'A', 'home': True}], 'sensors': 2, 'machines': {'nuc': 9.5}})]
+        self.assertEqual(names, ['home-automation-hub', 'presence-source', 'power-meter', 'machine-power-meter'])
+
+    def test_bad_or_empty_overview_is_only_the_hub(self):
+        from tutti import homeassistant as ha
+        self.assertEqual([r['role'] for r in ha.roles(None)], ['home-automation-hub'])
+        self.assertEqual([r['role'] for r in ha.roles({'people': [], 'sensors': 0, 'machines': {}})], ['home-automation-hub'])
+        self.assertEqual(len(ha.ROLES), 1)   # the module default is not mutated

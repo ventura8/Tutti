@@ -133,6 +133,20 @@ def overview(states, machines=(), plugs=None):
             'machines': per_machine, 'sensors': len(power)}
 
 
+def roles(ov=None):
+    """The roles this instance can have (t233): always the hub; `presence-source` once it reports a person, `power-meter`
+    once it has a live power sensor, `machine-power-meter` once a Tutti machine's own plug is found."""
+    ov = ov or {}
+    out = list(ROLES)
+    if ov.get('people'):
+        out.append({'role': 'presence-source', 'why': f'{len(ov["people"])} person entity(ies): who is home'})
+    if ov.get('sensors'):
+        out.append({'role': 'power-meter', 'why': f'{ov["sensors"]} live power sensor(s)'})
+    if ov.get('machines'):
+        out.append({'role': 'machine-power-meter', 'why': 'plug for ' + ', '.join(sorted(ov['machines']))})
+    return out
+
+
 def status(cfg, fetch=None, token_fn=None):
     """{configured, item} for GET /api/home-assistant; one request to <url>/api/config with the token, if there is one."""
     from . import secretenv
@@ -162,6 +176,7 @@ def status(cfg, fetch=None, token_fn=None):
         states = reliable(fetch, f'{s["url"]}/api/states', token)
         ha = cfg.get('home_assistant') or {}
         item['overview'] = overview(states, list(cfg.get('machines') or {}), ha.get('plugs') if isinstance(ha.get('plugs'), dict) else None)
+        item['roles'] = roles(item['overview'])
     except (urllib.error.URLError, OSError, ValueError) as e:
         item['problem'] = f'its people and power could not be read ({e})'
     return {'configured': True, 'item': item, 'problem': ''}

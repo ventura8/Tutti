@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The Machines card shows live watts beside each machine with a Home Assistant plug reading (t233).
+
 ### Fixed
 
 - Usage: a stale reading no longer offers work through the planner. The owner's account (Claude) and the 5 h windows

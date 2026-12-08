@@ -1200,7 +1200,8 @@ def viewer_json(collector, path):
         code, answer = 200, hostapi.hosts(collector.snapshot())
     elif path == API_OPENAPI:   # this API as OpenAPI 3.1 (Swagger), made from docs/API.md
         from . import openapi
-        code, answer = 200, openapi.from_doc(os.path.join(config.ROOT, 'docs', 'API.md'))
+        port = getattr(collector, 'port', None) or collector.cfg['dashboard']['port']   # names the session cookie
+        code, answer = 200, openapi.from_doc(os.path.join(config.ROOT, 'docs', 'API.md'), port=port)
     elif path == homeassistant.API:   # the Machines tab's Home Assistant card (t268)
         code, answer = 200, homeassistant.status(collector.cfg)
     elif path == rolematrix.API:   # the Machines tab's role matrix (t234)

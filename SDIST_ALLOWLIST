@@ -65,6 +65,7 @@ docs/_config.yml
 docs/github-app.html
 docs/index.md
 docs/openapi.json
+docs/openapi.yaml
 install/bootstrap.ps1
 install/bootstrap.sh
 install/install.ps1

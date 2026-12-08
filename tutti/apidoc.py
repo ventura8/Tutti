@@ -14,6 +14,7 @@ from . import authweb, cli, config, dashboard, devices, mcpserver, settings_sche
 
 DOC = os.path.join(config.ROOT, 'docs', 'API.md')
 OPENAPI = os.path.join(config.ROOT, 'docs', 'openapi.json')   # the committed Swagger document, made from DOC
+OPENAPI_YAML = os.path.join(config.ROOT, 'docs', 'openapi.yaml')   # the same document as YAML (t213)
 ROUTE_FILES = ('dashboard.py', 'authweb.py', 'coordinator.py', 'mcpserver.py', 'hostapi.py')
 # only the servers' own modules are scanned: the paths of other services Tutti calls (a model server's API) live elsewhere
 ROUTE_RE = re.compile(r"'(/(?:api|hh)/[A-Za-z0-9/_-]+|/mcp)'")
@@ -217,12 +218,28 @@ def problems(path=DOC):
         out.append('a generated part is stale: run `python3 -m tutti.apidoc --write`')
     if path == DOC and openapi_text(text) != _read(OPENAPI):
         out.append('docs/openapi.json is stale: run `python3 -m tutti.apidoc --write`')
+    if path == DOC and openapi_yaml(text) != _read(OPENAPI_YAML):
+        out.append('docs/openapi.yaml is stale: run `python3 -m tutti.apidoc --write`')
     return out
+
+
+def spec_gaps(doc):
+    """[routes the server code has that the OpenAPI document's paths lack]: a `/api/x/` prefix route counts when a
+    `/api/x/{id}` path is there."""
+    paths = set(doc.get('paths', {}))
+    return [r for r in http_routes() if r not in paths and r.rstrip('/') + '/{id}' not in paths]
 
 
 def openapi_text(text):
     from . import openapi
     return json.dumps(openapi.document(text), indent=1, sort_keys=True) + '\n'
+
+
+def openapi_yaml(text):
+    import yaml
+
+    from . import openapi
+    return yaml.safe_dump(openapi.document(text), sort_keys=True, allow_unicode=True, width=120)
 
 
 def _read(path):
@@ -246,6 +263,8 @@ def main(argv=None, path=DOC):
         if path == DOC:
             with open(OPENAPI, 'w', encoding='utf8') as f:
                 f.write(openapi_text(text))
+            with open(OPENAPI_YAML, 'w', encoding='utf8') as f:
+                f.write(openapi_yaml(text))
     found = problems(path)
     for p in found:
         sys.stderr.write(f'docs/API.md: {p}\n')

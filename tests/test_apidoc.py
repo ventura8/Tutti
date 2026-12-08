@@ -11,6 +11,17 @@ class ApiDocTest(unittest.TestCase):
     def test_the_doc_is_complete_and_current(self):
         self.assertEqual(apidoc.problems(), [], 'run `python3 -m tutti.apidoc --write` and document what is missing')
 
+    def test_every_route_in_the_code_is_in_openapi_yaml(self):
+        import yaml
+        with open(apidoc.OPENAPI_YAML, encoding='utf8') as f:
+            doc = yaml.safe_load(f)
+        self.assertEqual(doc['openapi'], '3.1.0')
+        self.assertEqual(apidoc.spec_gaps(doc), [], 'run `python3 -m tutti.apidoc --write` and add the route to docs/API.md')
+        self.assertIn('/hh/sync', doc['paths'])
+        self.assertIn('/mcp', doc['paths'])
+        self.assertIn('householdSignature', doc['components']['securitySchemes'])
+        self.assertIn('/api/state', apidoc.spec_gaps({'paths': {}}))   # a route the spec lacks is named
+
     def test_the_surfaces_are_found(self):
         self.assertIn('dashboard', apidoc.cli_names())
         routes = apidoc.http_routes()

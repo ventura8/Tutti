@@ -66,6 +66,7 @@ include docs/_config.yml
 include docs/github-app.html
 include docs/index.md
 include docs/openapi.json
+include docs/openapi.yaml
 include install/bootstrap.ps1
 include install/bootstrap.sh
 include install/install.ps1

@@ -92,21 +92,47 @@ function haOverview(o) {
         machines && el('p', { class: 'row__note', text: `Tutti machines: ${machines}` })].filter(Boolean);
 }
 
+let haPower;
+let haLoading = false;
+
+function machineWatts(readings, name) {
+    const watts = readings?.[name];
+    return Number.isFinite(watts) ? `${watts} W` : '';
+}
+
+function updateHaPower(readings) {
+    haPower = readings;
+    for (const node of document.querySelectorAll('#machines [data-plug-watts]')) {
+        node.textContent = machineWatts(readings, node.dataset.plugWatts);
+    }
+}
+
 async function loadHa() {
     const box = document.getElementById('ha-card');
-    if (!box) return;
+    if (!box || haLoading) return;
+    haLoading = true;
     try {
         const res = await fetch('/api/home-assistant', { cache: 'no-store' });
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || `the dashboard answered ${res.status}`);
         box.replaceChildren(...haNodes(d));
+        updateHaPower(d.item?.overview?.machines);
     } catch (err) {
+        updateHaPower();
         box.replaceChildren(el('p', { class: 'row__note', role: 'alert', text: `Cannot ask Home Assistant: ${err.message}` }));
+    } finally {
+        haLoading = false;
     }
 }
 
 if (typeof document === 'object' && document.addEventListener) {
-    const haSync = () => { if (typeof tuttiView === 'function' && tuttiView(location.hash) === 'machines') void loadHa(); };
+    let timer;
+    const haSync = () => {
+        clearInterval(timer);
+        if (typeof tuttiView !== 'function' || !['dashboard', 'machines'].includes(tuttiView(location.hash))) return;
+        void loadHa();
+        timer = setInterval(loadHa, 60000);
+    };
     document.addEventListener('DOMContentLoaded', haSync);
     window.addEventListener('hashchange', haSync);
 }

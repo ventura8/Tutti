@@ -58,7 +58,8 @@ yet shows on the **Discovered** tab with the same role; the configured one is le
 With a token the card also shows (t233, from `/api/states`) who is home (each `person.*`), the power in use now (every
 power sensor, unavailable ones left out) with the biggest users, and each Tutti machine's own plug: a power sensor whose
 id has the machine's name as a word (`sensor.nuc_plug_power` is `nuc`'s), or the one `home_assistant.plugs.<machine>`
-names, e.g. `{w5090: sensor.pc_plug_power}`.
+names, e.g. `{w5090: sensor.pc_plug_power}`. The Machines card shows that reading in watts beside the machine name.
+Dashboard and Hosts refresh the shared overview every minute. A missing plug or failed read leaves the reading blank.
 
 Its roles follow what it offers (t233): always `home-automation-hub`, plus `presence-source` when it reports a
 person, `power-meter` when it has a live power sensor and `machine-power-meter` when a Tutti machine's plug is found.

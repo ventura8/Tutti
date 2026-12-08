@@ -6,6 +6,9 @@
 
 - The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
   `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).
+- One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
+  and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is
+  not asked again that round) (t132).
 - Services follow main: the dashboard (with its coordinator) and the failover round fetch origin's default branch (only from
   the configured origin) every `follow_main.minutes` and fast-forward their own checkout, then restart only that service; the
   main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is

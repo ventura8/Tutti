@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-from . import backlog, config, github, insights, remote, review, telemetry
+from . import backlog, config, github, insights, remote, review, scrub, telemetry
 
 FILE = 'self-improve.json'
 SOURCES = ('sentry', 'insight', 'report')
@@ -183,7 +183,8 @@ def candidates(summary, min_count):
         out.append({'sig': f'crash:{c["where"]}', 'title': f'Fix the crash {c["where"]} (seen {c["count"]} time(s) in Tutti)',
                     'why': 'a crash recorded by telemetry'})
     for f in summary['most_failing']:
-        if f['failed'] >= min_count and f['failed'] * 2 >= f['runs']:
+        known = f['name'] != scrub.OTHER and not f['name'].startswith(f'{scrub.OTHER} ')
+        if known and f['failed'] >= min_count and f['failed'] * 2 >= f['runs']:
             out.append({'sig': f'failing:{f["name"]}', 'why': 'a command that fails more often than not',
                         'title': f'Find and fix why `tutti {f["name"]}` fails ({f["failed"]} of {f["runs"]} runs)'})
     for s in summary['stalls']:

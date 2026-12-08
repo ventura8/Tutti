@@ -3,6 +3,8 @@ Pure: a list of events (telemetry.read_events) in, a summary out."""
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
+from . import scrub
+
 TOP = 5
 FAILED = ('failed', 'error', 'crash', 'config_error', 'interrupted', 'timeout', 'stall')
 
@@ -26,7 +28,13 @@ def p90(values):
 
 
 def command_name(e):
-    return f'{e["name"]} {e["action"]}' if isinstance(e.get('action'), str) and e.get('action') else str(e.get('name'))
+    action = e.get('action')
+    return f'{e["name"]} {action}' if isinstance(action, str) and action and action != scrub.OTHER else str(e.get('name'))
+
+
+def is_failure(e):
+    outcome = e.get('outcome')
+    return outcome in FAILED or (outcome != 'usage' and isinstance(e.get('rc'), int) and e['rc'] not in (0, None))
 
 
 def commands(events):
@@ -37,7 +45,7 @@ def commands(events):
             continue
         n = command_name(e)
         runs[n] += 1
-        if e.get('outcome') in FAILED or (isinstance(e.get('rc'), int) and e['rc'] not in (0, None)):
+        if is_failure(e):
             fails[n] += 1
         if isinstance(e.get('seconds'), (int, float)):
             took[n].append(e['seconds'])

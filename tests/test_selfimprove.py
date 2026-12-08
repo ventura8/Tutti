@@ -137,6 +137,14 @@ class Analysis(Base):
         sigs = [c['sig'] for c in selfimprove.candidates(self.summary(), 3)]
         self.assertEqual(sigs, ['crash:KeyError in main', 'failing:ship', 'stall:run'])
 
+    def test_unknown_command_placeholder_never_becomes_a_candidate(self):
+        s = {'crashes': [], 'stalls': [], 'wasted': [], 'most_failing': [
+            {'name': '<other>', 'failed': 18, 'runs': 18},
+            {'name': '<other> <other>', 'failed': 18, 'runs': 18},
+            {'name': 'ship', 'failed': 4, 'runs': 5},
+        ]}
+        self.assertEqual([c['sig'] for c in selfimprove.candidates(s, 3)], ['failing:ship'])
+
     def test_tasks_are_deduped_and_rate_limited(self):
         cfg = self.cfg(max_new_per_day=2)
         items = selfimprove.candidates(self.summary(), 3)

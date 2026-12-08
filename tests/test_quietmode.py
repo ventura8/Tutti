@@ -59,6 +59,54 @@ class QuietTest(unittest.TestCase):
         self.assertFalse(free['quiet'])
         self.assertTrue(quietmode.status(self.cfg, lambda: None, lambda: 1.0)['low_memory'])
 
+    def test_status_home_assistant_person_home_sets_quiet_and_person(self):
+        doc = {'configured': True, 'item': {
+            'roles': [{'role': 'home-automation-hub'}, {'role': 'presence-source'}],
+            'overview': {'people': [{'name': 'Alex', 'home': True}, {'name': 'Sam', 'home': False}]},
+        }}
+        st = quietmode.status(self.cfg, lambda: 3600.0, lambda: 9.0, ha_fn=lambda c: doc, laptop_fn=lambda c: True)
+        self.assertTrue(st['quiet'] and st['person'])
+        self.assertEqual(st['home'], ['Alex'])
+        self.assertTrue(any('Home Assistant' in r and 'Alex' in r for r in st['reasons']))
+
+    def test_status_home_assistant_away_or_without_role_stays_free(self):
+        cases = [
+            {'configured': True, 'item': {
+                'roles': [{'role': 'presence-source'}],
+                'overview': {'people': [{'name': 'Alex', 'home': False}]},
+            }},
+            {'configured': True, 'item': {
+                'roles': [{'role': 'home-automation-hub'}],
+                'overview': {'people': [{'name': 'Alex', 'home': True}]},
+            }},
+            {'configured': False, 'item': None},
+        ]
+        for doc in cases:
+            st = quietmode.status(self.cfg, lambda: 3600.0, lambda: 9.0, ha_fn=lambda c, d=doc: d, laptop_fn=lambda c: True)
+            self.assertFalse(st['quiet'])
+            self.assertFalse(st['person'])
+            self.assertEqual(st['home'], [])
+
+    def test_status_home_assistant_ignored_on_an_always_on_host(self):
+        doc = {'configured': True, 'item': {'roles': [{'role': 'presence-source'}],
+                                            'overview': {'people': [{'name': 'Alex', 'home': True}]}}}
+        st = quietmode.status(self.cfg, lambda: 3600.0, lambda: 9.0, ha_fn=lambda c: doc, laptop_fn=lambda c: False)
+        self.assertFalse(st['quiet'])
+        self.assertEqual(st['home'], [])
+
+    def test_home_assistant_is_asked_once_a_minute_and_only_when_configured(self):
+        from unittest import mock
+        doc = {'configured': True, 'item': {'roles': [{'role': 'presence-source'}],
+                                            'overview': {'people': [{'name': 'Alex', 'home': True}]}}}
+        quietmode._HA_CACHE.clear()
+        self.addCleanup(quietmode._HA_CACHE.clear)
+        with mock.patch('tutti.homeassistant.status', return_value=doc) as ask:
+            self.assertEqual(quietmode.ha_home({}, laptop_fn=lambda c: True), [])
+            cfg = {'home_assistant': {'url': 'http://ha.example:8123'}}
+            self.assertEqual(quietmode.ha_home(cfg, laptop_fn=lambda c: True), ['Alex'])
+            self.assertEqual(quietmode.ha_home(cfg, laptop_fn=lambda c: True), ['Alex'])
+        ask.assert_called_once()
+
     def test_wrap_only_while_quiet(self):
         def which(n):
             return '/usr/bin/' + n

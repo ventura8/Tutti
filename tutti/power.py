@@ -15,6 +15,7 @@ Pure: parse_bench, score, headroom, effective, heavy, weak, difficulty, model_ti
 refresh (a background thread per stale machine), the state file."""
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -101,15 +102,16 @@ def effective(power, room):
 
 
 def heavy(w):
-    """A heavy shard: an e2e, build, docker or full suite, or one that usually takes HEAVY_MINUTES or more."""
-    text = f'{w.get("kind") or ""} {w.get("key") or ""}'.lower()
-    return any(k in text for k in HEAVY_KINDS) or float(w.get('minutes') or 0) >= HEAVY_MINUTES
+    """A heavy shard: an e2e, build, docker or full suite (matched by whole token, not substring), or one that usually takes
+    HEAVY_MINUTES or more."""
+    tokens = set(re.split(r'[\s/_:-]+', f'{w.get("kind") or ""} {w.get("key") or ""}'.lower()))
+    return any(k in tokens for k in HEAVY_KINDS) or float(w.get('minutes') or 0) >= HEAVY_MINUTES
 
 
 def weak(t, best):
-    """A target is weak when its effective power (measured power times headroom now) is under WEAK_SHARE of the strongest
-    usable machine's measured power (devices: never weak here, their own policy decides)."""
-    if t.get('kind') != 'machine' or not best:
+    """A target is weak when its measured effective power (power times headroom now) is under WEAK_SHARE of the strongest
+    usable machine's measured power (devices and unmeasured machines with power 0: never weak here)."""
+    if t.get('kind') != 'machine' or not best or not float(t.get('power') or 0):
         return False
     return float(t.get('effective') or 0) < WEAK_SHARE * best
 
@@ -166,9 +168,9 @@ def pass_rates(tasks):
 
 
 def model_tier(m, rates=None):
-    """(tier 0..3, why): the size class (fleet.TIERS rank: small 0, normal 1, strong 2, huge 3; a 4-bit or smaller quantisation of a
-    model at the edge of its class counts one down), then its measured pass rate: 75 % or more over MIN_RUNS attempts up
-    one, 25 % or less down one."""
+    """(tier 0..3, why): the size class (fleet.TIERS rank: small 0, normal 1, strong 2, huge 3; a 2-3 bit quantisation with
+    brain.quant_factor < 0.9 counts one down), then its measured pass rate: 75 % or more over MIN_RUNS attempts up one,
+    25 % or less down one."""
     from . import brain, fleet
     tier = fleet.TIERS[m.get('tier') or 'normal']['rank']
     why = [f'{m.get("params_b") or "?"}B {m.get("tier") or "normal"}']

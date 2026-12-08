@@ -86,13 +86,22 @@ class Dispatch(unittest.TestCase):
 
     def test_heavy_by_kind_or_by_minutes(self):
         self.assertTrue(power.heavy(shard('x', 'e2e')))
+        self.assertTrue(power.heavy(shard('build-app', 'unit')))
         self.assertTrue(power.heavy(shard('x', 'unit', minutes=20)))
         self.assertFalse(power.heavy(shard('x', 'lint')))
+        self.assertFalse(power.heavy(shard('fullscreen', 'unit')))
+        self.assertFalse(power.heavy(shard('rebuild', 'unit')))
 
     def test_unmeasured_machines_keep_the_old_order(self):
         tgts = [{**target('a', 0), 'effective': 0}, {**target('b', 0), 'effective': 0}]
         p = dispatch.plan({}, {'leases': {}}, tgts, [shard('e2e/1', 'e2e'), shard('lint/1', 'lint')], True)
         self.assertEqual([t['name'] for t, _ in p['assign']], ['a', 'b'])
+
+    def test_unmeasured_machine_is_not_weak_when_another_is_measured(self):
+        pc = target('pc', power.score(PC))
+        unmeasured = target('newbox', 0, room=0.1)
+        self.assertFalse(power.weak(unmeasured, pc['power']))
+        self.assertEqual(power.suited(unmeasured, [shard('build/1', 'build')], pc['power'])[1], '')
 
 
 STRONG = {'name': 'qwen3:32b', 'params_b': 32, 'tier': 'strong', 'kinds': list(fleet.KINDS), 'code': True, 'quant': 'Q4_K_M'}

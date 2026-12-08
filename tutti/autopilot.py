@@ -1425,6 +1425,7 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
         raise LaunchNotStarted(str(e)) from e
     argv = [sys.executable, remote.BIN, '--config', cfg['_path'], 'run', step['worker'],
             brief(task, repo) + '\n'.join(decisions.brief_lines(cfg))]
+    picked, picked_model = None, None
     if step['kind'] == 'ollama':
         from . import fleet
         argv += [s for s in fleet.task_files(task) if not os.path.isdir(os.path.join(where, s))]
@@ -1433,9 +1434,9 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
         if model:
             step = {**step, 'args': [*step['args'], '--model', model['name']]}
             tier, why = power.model_tier(model, power.rates(cfg))
-            task['picked'] = (f'{model["name"]} ({power.TIER_NAMES[tier]} tier: {why}) for a difficulty-'
-                              f'{power.difficulty(task)} task on {step_name}')
-            task['model'] = model['name']
+            picked = (f'{model["name"]} ({power.TIER_NAMES[tier]} tier: {why}) for a difficulty-'
+                      f'{power.difficulty(task)} task on {step_name}')
+            picked_model = model['name']
     argv += ['--repo', where, '--track', TRACK_PREFIX + task['id'], '--id', run_id,
              '--remote-track', cfg['delegate']['remote_track']]
     check_where = ''
@@ -1457,7 +1458,9 @@ def dispatch(cfg, task, step_name, now, spawn=subprocess.Popen, states=None, run
             raise LaunchNotStarted(str(e)) from e
     write_child_pid(p['pid'], child)
     # the repo's gates this attempt runs (acceptance holds them): a result lands only when they are today's (tutti/fill.py)
-    if step['kind'] != 'ollama':
+    if picked_model:
+        task['picked'], task['model'] = picked, picked_model
+    else:
         task.pop('picked', None)
         task.pop('model', None)
     task.update(status='running', run=run_id, step=step_name, worker=step['worker'], started=now, gates=(repo.get('check') or '').strip(),

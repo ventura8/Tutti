@@ -48,8 +48,12 @@ class IdleTest(unittest.TestCase):
 
 class QuietTest(unittest.TestCase):
     def setUp(self):
+        from unittest import mock
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
+        p = mock.patch('os.setpriority')
+        p.start()
+        self.addCleanup(p.stop)
         self.cfg = {'project': {'state': self.tmp}, 'machines': {'laptop': {'transport': 'local'}}}
 
     def test_status_person_and_memory(self):
@@ -173,6 +177,20 @@ class QuietTest(unittest.TestCase):
         with open(os.path.join(d, '1-1.log.rc'), 'w') as f:
             f.write('0')
         self.assertEqual(quietmode.own_pids(self.cfg), set())
+
+    def test_own_pids_ignores_reused_pid_started_after_pid_file(self):
+        import time
+        d = os.path.join(self.tmp, 'quiet')
+        os.makedirs(d)
+        child = subprocess.Popen(['sleep', '30'])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        pid_file = os.path.join(d, 'old-1.log.pid')
+        with open(pid_file, 'w', encoding='utf8') as f:
+            f.write(str(child.pid))
+        old = time.time() - 3600
+        os.utime(pid_file, (old, old))
+        self.assertNotIn(child.pid, quietmode.own_pids(self.cfg))
 
     def test_wait_free(self):
         seq = iter([True, False])

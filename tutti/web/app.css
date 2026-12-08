@@ -658,7 +658,28 @@ kbd { font: 0.75rem var(--mono); padding: 1px 6px; border: 1px solid var(--outli
 .settings__search { flex: 1 1 14rem; max-width: 28rem; }
 .settings__changed { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; }
 .settings__body { display: grid; gap: var(--gap); min-width: 0; }
-.setting-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-layout { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: var(--gap); }
+.setting-nav {
+    position: sticky;
+    top: var(--settings-top, 5rem);
+    align-self: start;
+    display: grid;
+    gap: 4px;
+    max-height: calc(100dvh - var(--settings-top, 5rem) - 1rem);
+    overflow: auto;
+    padding: 4px;
+    background: var(--surface);
+}
+.setting-nav .chip[aria-current] { border-color: currentColor; font-weight: bold; color: var(--primary); }
+.settings-layout .setting-card { scroll-margin-top: var(--settings-top, 5rem); }
+@media (max-width: 700px) {
+    .settings-layout { grid-template-columns: minmax(0, 1fr); }
+    .setting-nav { display: flex; z-index: 1; }
+    .setting-nav .chip { flex: none; }
+    .settings-layout .setting-card, .settings-layout .setting, .settings-layout .entry {
+        scroll-margin-top: calc(var(--settings-top, 5rem) + 3.5rem);
+    }
+}
 .setting-nav .chip { text-decoration: none; color: var(--on-surface); min-height: 32px; }
 .setting-nav .chip::before { display: none; }
 .setting-card { display: grid; gap: 4px; min-width: 0; scroll-margin-top: 140px; }

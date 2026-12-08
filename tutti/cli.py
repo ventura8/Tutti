@@ -1142,7 +1142,12 @@ def cmd_quiet_mode(cfg, a):
         say('quiet: ' + '; '.join(st['reasons']) if st['quiet'] else 'free: nobody at this computer and memory is fine')
         return 0 if st['quiet'] else 1
     if verb == 'wait':
-        return 0 if quietmode.wait_free(cfg, float(rest[0]) if rest else None) else 1
+        try:
+            timeout = float(rest[0]) if rest else None
+        except ValueError:
+            say(f'quiet wait: {rest[0]!r} is not a number of seconds, e.g. `tutti quiet wait 60`')
+            return 2
+        return 0 if quietmode.wait_free(cfg, timeout) else 1
     acts = quietmode.guard_round(cfg)
     say('; '.join(acts) or 'nothing to do')
     return 0

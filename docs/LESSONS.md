@@ -775,3 +775,6 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
 
 - An atomic replacement can keep the previous file’s modification time on a work-queue runner. Include file identity when caching
   users, sessions or telemetry consent. The regression tests preserve the timestamp explicitly (t155).
+- **Clean up lapsed leases inside the lock** (2026-12-08). `prep.lease_script` ran `release_script` before taking `lease.lock`,
+  so two concurrent requesters could race between cleanup, `others` checks and `restore_script` (t117). Fix: create the users
+  folder and acquire `lease.lock` first, then run `release_script`, check `others` and write the claim before dropping the lock.

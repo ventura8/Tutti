@@ -338,14 +338,56 @@ function copiesBlock(copies) {
 
 function renderSettings(data) {
     if (!data) return [h('p', { class: 'setting__note', text: 'Loading the settings…' })];
-    const sections = data.sections.map(sectionBlock).filter(Boolean);
-    const nav = h('nav', { class: 'setting-nav', 'aria-label': 'Settings sections' },
-        ...data.sections.filter((s) => s.rows.length || s.groups.some((g) => g.entries.length))
-            .map((s) => h('a', { class: 'chip', href: `#settings/${s.id}`, text: s.title })));
+    const entries = data.sections.map((s) => ({ id: s.id, title: s.title, card: sectionBlock(s) })).filter((s) => s.card);
+    if (!SET.query && !SET.changed) entries.unshift({ id: 'secrets', title: 'Secrets', card: secretsBlock(data.secrets) });
+    if (data.copies?.length) entries.unshift({ id: 'copies', title: 'Merge into one', card: copiesBlock(data.copies) });
     const head = h('p', { class: 'setting__note' }, data.writable ? `Saved into ${data.path}, its comments and order kept; a backup is made first.`
         : `${data.path || 'The config'} cannot be saved from here (only a YAML file you may write can): the values are shown read-only.`);
-    return [head, copiesBlock(data.copies), nav, ...(SET.query || SET.changed ? [] : [secretsBlock(data.secrets)]),
-        ...(sections.length ? sections : [h('p', { class: 'setting__note', text: 'No setting matches: clear the search or the filter.' })])];
+    const cards = entries.map((s) => s.card);
+    if (!entries.some((s) => s.id !== 'copies' && s.id !== 'secrets')) {
+        cards.push(h('p', { class: 'setting__note', text: 'No setting matches: clear the search or the filter.' }));
+    }
+    if (!entries.length) return [head, ...cards];
+    const nav = h('nav', { class: 'setting-nav', 'aria-label': 'Settings sections' }, ...entries.map(sectionLink));
+    return [head, h('div', { class: 'settings-layout' }, nav, h('div', { class: 'settings__body' }, ...cards))];
+}
+
+function sectionLink({ id, title, card }) {
+    card.setAttribute('tabindex', '-1');
+    const href = `#settings/${id}`;
+    return h('a', { class: 'chip', href, text: title, onclick: () => {
+        if (location.hash === href) goTo(id);
+    } });
+}
+
+function currentSection(cards, offset, atEnd) {
+    if (atEnd) return cards.length - 1;
+    const next = cards.findIndex((card) => card.getBoundingClientRect().top > offset);
+    return next < 0 ? cards.length - 1 : Math.max(0, next - 1);
+}
+
+function markCurrentLink(nav, active) {
+    if (active.hasAttribute('aria-current')) return;
+    nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    active.setAttribute('aria-current', 'location');
+    const link = active.getBoundingClientRect();
+    const box = nav.getBoundingClientRect();
+    nav.scrollTop += Math.min(0, link.top - box.top) + Math.max(0, link.bottom - box.bottom);
+    nav.scrollLeft += Math.min(0, link.left - box.left) + Math.max(0, link.right - box.right);
+}
+
+function syncSectionNav() {
+    const view = document.getElementById('settings-view');
+    if (!view || view.hidden) return;
+    const nav = view.querySelector('.setting-nav');
+    if (!nav) return;
+    const cards = Array.from(view.querySelectorAll('.settings-layout .setting-card'));
+    const bar = document.querySelector('.appbar').getBoundingClientRect().bottom + 8;
+    view.style.setProperty('--settings-top', `${bar}px`);
+    const offset = parseFloat(getComputedStyle(cards[0]).scrollMarginTop) + 1;
+    const end = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    const active = currentSection(cards, offset, end);
+    markCurrentLink(nav, nav.children[active]);
 }
 
 // ---- the tab
@@ -370,6 +412,7 @@ function drawSettings() {
     if (!box) return;
     const active = document.activeElement?.id;
     box.replaceChildren(...renderSettings(SET.data));
+    syncSectionNav();
     if (active && active !== 'settings-search' && document.getElementById(active)) document.getElementById(active).focus({ preventScroll: true });
 }
 
@@ -396,7 +439,9 @@ async function loadSettings(force) {
 
 function goTo(target) {
     const node = document.getElementById(`settings-${target}`) || document.getElementById(`${domId(target)}-row`);
-    if (node) node.scrollIntoView({ block: 'start' });
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: 'start' });
 }
 
 async function showView() {
@@ -428,6 +473,12 @@ async function showView() {
 
 if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('scroll', syncSectionNav, { passive: true });
+        window.addEventListener('resize', syncSectionNav);
+        if (typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(syncSectionNav);
+            for (const node of document.querySelectorAll('.appbar, #settings-body')) observer.observe(node);
+        }
         window.addEventListener('hashchange', () => { void showView(); });
         document.getElementById('settings-search')?.addEventListener('input', (e) => { SET.query = e.target.value.trim(); drawSettings(); });
         document.getElementById('settings-changed')?.addEventListener('change', (e) => { SET.changed = e.target.checked; drawSettings(); });
@@ -435,4 +486,4 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     });
 }
 
-if (typeof module !== 'undefined') module.exports = { renderSettings, isChanged, matches, show, SET };
+if (typeof module !== 'undefined') module.exports = { currentSection, renderSettings, isChanged, matches, show, SET };

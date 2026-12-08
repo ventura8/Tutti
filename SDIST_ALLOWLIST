@@ -212,6 +212,7 @@ tests/test_quietmode.py
 tests/test_readers.py
 tests/test_release.py
 tests/test_releases.py
+tests/test_remote.py
 tests/test_rendered_text.py
 tests/test_repo_dir.py
 tests/test_repo_fix.py

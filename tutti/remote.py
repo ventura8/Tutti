@@ -621,18 +621,49 @@ def asleep_on_purpose(machine):
     return machine.get('transport') == 'wsl' and bool(paused) and not controls.heat_pause(paused)
 
 
-def probe(machine, timeout=20, windows_fn=None, idle_fn=None, fresh=False):
-    """One look at the machine. `fresh`: the Windows side's cached temperature is read again (a heat refusal re-checks)."""
+BUNDLE = '@@tutti-bundle '   # starts each extra section of a bundled probe's output (bundle_script)
+BUNDLE_POWER_TIMEOUT = 40      # the power section samples for a second and may wait on rocm-smi or xpu-smi
+
+
+def bundle_script(machine, bundle):
+    """The probe script, then the readings the dashboard would otherwise fetch over their own ssh calls, in one script:
+    `activity` (tutti/projects.py, activity_script) and `power` (tutti/energy.py, power_script; its value is the machine's
+    Ollama host:port or ''). Each extra section runs in a subshell after a `BUNDLE<name>` line, so the probe's own
+    summary line stays the last line of its part (t132)."""
+    parts = [probe_script(machine)]
+    if bundle.get('activity'):
+        from . import projects
+        parts.append(f'echo "{BUNDLE}activity"; ( {projects.activity_script()} )')
+    if bundle.get('power') is not None:
+        from . import energy
+        parts.append(f'echo "{BUNDLE}power"; ( {energy.power_script(bundle["power"])} )')
+    return '; '.join(parts)
+
+
+def split_bundle(text):
+    """(the probe's own output, {section: its text}) from a bundled probe's stdout."""
+    head, rest = (text or '').split('\n' + BUNDLE, 1) if ('\n' + BUNDLE) in (text or '') else (text or '', '')
+    sections = {}
+    for chunk in (rest.split('\n' + BUNDLE) if rest else []):
+        name, _, body = chunk.partition('\n')
+        sections[name.strip()] = body
+    return head, sections
+
+
+def probe(machine, timeout=20, windows_fn=None, idle_fn=None, fresh=False, bundle=None):
+    """One look at the machine. `fresh`: the Windows side's cached temperature is read again (a heat refusal re-checks).
+    `bundle` ({'activity': bool, 'power': ollama or None}): the same ssh call also reads those, left on the probe as
+    `bundled` ({section: text}, None when the call did not run) for the dashboard (bundle_script)."""
     if fresh:
         _win_temps.pop(machine.get('name'), None)
-    p = _probe(machine, timeout, windows_fn, idle_fn)
+    p = _probe(machine, timeout, windows_fn, idle_fn, bundle)
     if p.reachable and not p.read_at:
         hit = _win_temps.get(machine.get('name')) if machine.get('transport') == 'wsl' else None
         p.read_at = hit[0] if hit else time.time()   # when the temperature was read: routing re-reads an old one (HEAT_TTL_S)
     return p
 
 
-def _probe(machine, timeout, windows_fn, idle_fn):
+def _probe(machine, timeout, windows_fn, idle_fn, bundle=None):
     if machine['transport'] == 'household':
         return household_probe(machine)
     if asleep_on_purpose(machine):
@@ -640,12 +671,16 @@ def _probe(machine, timeout, windows_fn, idle_fn):
     if machine.get('via') and machine.get('_state'):   # only a client of this host reaches it (docs/MOVE.md, *The bridge*)
         from . import bridge
         return bridge.probe({'project': {'state': machine['_state']}}, machine['via'], machine.get('as') or machine['name'])
+    script = bundle_script(machine, bundle) if bundle else probe_script(machine)
+    if bundle and bundle.get('power') is not None:
+        timeout = max(timeout, BUNDLE_POWER_TIMEOUT)
     try:
-        r = sh(machine, probe_script(machine), capture=True, timeout=timeout, ssh_opts=QUICK)
+        r = sh(machine, script, capture=True, timeout=timeout, ssh_opts=QUICK)
     except (OSError, subprocess.SubprocessError):
         return routing.Probe()
     windows_fn = windows_fn or windows_temp
-    lines = r.stdout.strip().splitlines() if r.returncode == 0 else []
+    own, extra = split_bundle(r.stdout) if bundle else (r.stdout, {})
+    lines = own.strip().splitlines() if r.returncode == 0 else []
     p = routing.parse_probe(lines[-1] if lines else '')
     p.containers = [line[2:].strip() for line in lines[:-1] if line.startswith('C ')]
     p.zone = next((tz.parse_remote(line[2:]) for line in lines[:-1] if line.startswith('Z ')), '')
@@ -658,6 +693,8 @@ def _probe(machine, timeout, windows_fn, idle_fn):
         p.temp, p.temp_note = windows_fn(machine)
     if p.reachable and machine['transport'] == 'wsl':   # the person is at Windows' console, not in WSL
         p.idle_s = (idle_fn or windows_idle)(machine)
+    if bundle:
+        p.bundled = extra if r.returncode == 0 else None
     return p
 
 

@@ -158,10 +158,17 @@ class ShipTest(unittest.TestCase):
         self.assertIn('export TUTTI_NO_DAEMONS=1', args[2])   # a check never starts a helper loop (t124)
 
     def test_a_routed_test_or_check_runs_with_no_daemons(self):
-        self.assertEqual(ship.remote.no_daemons('a && b'), "env TUTTI_NO_DAEMONS=1 bash -c 'a && b'")
+        self.assertEqual(ship.remote.no_daemons('a && b'), "env TUTTI_NO_DAEMONS=1 bash -c -- 'a && b'")
         out = subprocess.run(['bash', '-c', 'env ' + ship.remote.no_daemons('echo "$TUTTI_NO_DAEMONS" && echo two')],
                              capture_output=True, text=True).stdout   # after a device's `env` too
         self.assertEqual(out, '1\ntwo\n')
+
+    def test_a_command_starting_with_dashes_is_not_read_as_a_bash_option(self):
+        # t261: `bash -c '-- bash x'` failed with 'bash: --: invalid option'; `bash -c --` ends bash's own options first
+        for line in (ship.remote.no_daemons('-- echo x'),
+                     ship.remote.runner_command({'runner': {'kind': 'shell'}}, 't', '-- echo x')):
+            r = subprocess.run(['bash', '-c', line], capture_output=True, text=True)
+            self.assertNotIn('invalid option', r.stderr)
 
 
 if __name__ == '__main__':

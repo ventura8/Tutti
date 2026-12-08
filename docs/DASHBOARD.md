@@ -109,7 +109,8 @@ read (every literal `fetch('/api/...')` without a `method:`, except what the sig
 but the running code does not serve (new pages, old code), a crash on the real data, a 5xx or an answer slower than 5 s
 fails. The card shows how many answer and each failure with why; each failure is filed once as a backlog task
 (`Live self-test: <route> fails`, when `tutti` is under autopilot.repos) asking for a mock browser test, so the mock suite
-learns what the live instance found. The record is `<state>/selftest.json`.
+learns what the live instance found. The record is `<state>/selftest.json`. The mock suite holds every page route to the
+same 5 s, `/api/state` twice (before and past its cache) (`tests/e2e/test_ui.py`, t833).
 
 ## Tasks
 

@@ -190,6 +190,35 @@ class Storage(unittest.TestCase):
         self.store.clear('a')
         self.assertFalse(os.path.exists(self.store.path('a')))
 
+    def test_prompt_queue_operations(self):
+        self.store.add_prompt('a', 'first')
+        self.store.add_prompt('a', 'second')
+        queue = self.store.load('a')['prompt_queue']
+        self.assertEqual(len(queue), 2)
+        pid1, pid2 = queue[0]['id'], queue[1]['id']
+
+        self.store.reorder_prompt('a', pid2, 0)
+        queue = self.store.load('a')['prompt_queue']
+        self.assertEqual([p['id'] for p in queue], [pid2, pid1])
+
+        self.store.edit_prompt('a', pid2, 'edited')
+        self.assertEqual(self.store.load('a')['prompt_queue'][0]['text'], 'edited')
+
+        self.store.delete_prompt('a', pid2)
+        self.assertEqual([p['id'] for p in self.store.load('a')['prompt_queue']], [pid1])
+
+    def test_prompt_queue_rejects_empty_text_and_missing_id(self):
+        with self.assertRaises(chat.ChatError):
+            self.store.add_prompt('a', '   ')
+        with self.assertRaises(chat.ChatError):
+            self.store.edit_prompt('a', 'p-missing', 'text')
+        with self.assertRaises(chat.ChatError):
+            self.store.reorder_prompt('a', 'p-missing', 0)
+        self.store.add_prompt('a', 'kept')
+        pid = self.store.load('a')['prompt_queue'][0]['id']
+        with self.assertRaises(chat.ChatError):
+            self.store.edit_prompt('a', pid, '')
+
     def test_an_answer_cut_off_by_a_restart_is_marked_stopped(self):
         c = self.store.create('a')
         self.store.put_message('a', c['id'], {'id': 'm1', 'role': 'assistant', 'text': 'half', 'status': 'streaming'})

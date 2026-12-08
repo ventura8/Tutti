@@ -196,6 +196,7 @@ async function loadList() {
     CHAT.loading = false;
     drawList();
     drawPrivacy();
+    if (typeof renderQueue === 'function') renderQueue();
     if (!CHAT.conv) drawLog();
 }
 
@@ -833,6 +834,24 @@ function initChat() {
         const ro = new ResizeObserver(measure);
         for (const n of [document.querySelector('.appbar'), cq('chat-form'), cq('banner'), cq('auth-banner')]) if (n) ro.observe(n);
     }
+    const addBtn = document.getElementById('add-prompt-btn');
+    const newPrompt = document.getElementById('new-prompt');
+    if (addBtn && newPrompt) {
+        const submitPrompt = () => {
+            if (newPrompt.value.trim()) {
+                addPrompt(newPrompt.value.trim());
+                newPrompt.value = '';
+            }
+        };
+        addBtn.addEventListener('click', submitPrompt);
+        newPrompt.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submitPrompt();
+            }
+        });
+    }
+    if (typeof renderQueue === 'function') renderQueue();
     window.addEventListener('resize', measure);
     measure();
     document.body.dataset.chatPane = 'list';

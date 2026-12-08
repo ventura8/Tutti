@@ -46,12 +46,29 @@ def _example(cell):
     return value if isinstance(value, (dict, list)) else None
 
 
-def operations(text):
-    """[(path, method, op)] from the dashboard section's tables of docs/API.md."""
-    if SECTION not in text:
+HOUSEHOLD = '## The household coordinator'
+HH_TAG = 'Household coordinator (port 4778)'
+HH_ERRORS = {'401': {'description': 'unsigned or wrong signature'}, '409': {'description': 'a refused change, or a standing-by main'},
+             '413': {'description': 'over 64 KB'}, '503': {'description': 'not a coordinator'}}
+DASH_ERRORS = {'401': {'description': 'not signed in'}, '403': {'description': 'not allowed for this role'}}
+MCP = ('/mcp', 'post', {'tags': ['MCP server'], 'summary': 'The MCP server (JSON-RPC over HTTP, docs/API.md, The MCP server)',
+                        'description': 'Model Context Protocol requests; its tools are listed in docs/API.md.',
+                        'security': [{'mcpToken': []}],
+                        'requestBody': {'required': True, 'content': {'application/json': {'schema': {'type': 'object'}}}},
+                        'responses': {'200': {'description': 'OK (JSON-RPC)'}, **DASH_ERRORS}})
+SECURITY = {'dashboardSession': {'type': 'apiKey', 'in': 'cookie', 'name': 'tutti_session_4777',
+                                 'description': 'The dashboard sign-in (docs/AUTH.md); a POST also sends X-Tutti-Token.'},
+            'householdSignature': {'type': 'apiKey', 'in': 'header', 'name': 'X-Tutti-User',
+                                   'description': "The member's name with an HMAC of the request made with its token."},
+            'mcpToken': {'type': 'http', 'scheme': 'bearer', 'description': 'The MCP server token (docs/API.md).'}}
+
+
+def operations(text, section=SECTION, tag='Dashboard'):
+    """[(path, method, op)] from one section's tables of docs/API.md (the dashboard's by default)."""
+    if section not in text:
         return []
-    body = text.split(SECTION, 1)[1].split('\n## ', 1)[0]
-    out, tag, header = [], 'Dashboard', None
+    body = text.split(section, 1)[1].split('\n## ', 1)[0]
+    out, header = [], None
     for line in body.splitlines():
         if line.startswith('### '):
             tag, header = line[4:].strip(), None
@@ -79,10 +96,12 @@ def _operation(row, tag):
         return None
     method = (row.get('method') or ('POST' if 'body' in row else 'GET')).split()[0].upper()
     who = _plain(row.get('who') or ('admin' if 'admin' in tag.lower() else ''))
-    answer = _plain(row.get('answer') or row.get('answer and errors') or '')
+    answer = _plain(row.get('answer') or row.get('answer and errors') or row.get('what it does') or '')
+    household = tag == HH_TAG
     op = {'tags': [tag], 'summary': answer[:120], 'description': answer, 'x-who': who,
-          'responses': {'200': {'description': 'OK (JSON)'}, '401': {'description': 'not signed in'},
-                        '403': {'description': 'not allowed for this role'}}}
+          'security': [] if path == '/hh/join' or path == '/hh/health' else
+          [{'householdSignature': []}] if household else [{'dashboardSession': []}],
+          'responses': {'200': {'description': 'OK (JSON)'}, **(HH_ERRORS if household else DASH_ERRORS)}}
     if '{id}' in path:
         op['parameters'] = [{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}]
     example = _example(row.get('body') or '')
@@ -99,13 +118,14 @@ def _operation(row, tag):
 def document(text, version='see GET /api/health'):
     """The OpenAPI 3.1 document (the committed copy carries no version, so a release does not make it stale)."""
     paths = {}
-    for path, method, op in operations(text):
+    for path, method, op in [*operations(text), *operations(text, HOUSEHOLD, HH_TAG), *([MCP] if SECTION in text else [])]:
         paths.setdefault(path, {})[method] = op
     return {'openapi': '3.1.0',
-            'info': {'title': 'Tutti dashboard API', 'version': version,
-                     'description': 'Made from docs/API.md. Sign in at the dashboard first; a POST also sends the page\'s '
-                                    'X-Tutti-Token (docs/API.md, Requests and answers).'},
-            'servers': [{'url': '/'}], 'paths': dict(sorted(paths.items()))}
+            'info': {'title': 'Tutti HTTP API', 'version': version,
+                     'description': 'Made from docs/API.md: the dashboard (port 4777), the household coordinator (/hh/, port '
+                                    '4778) and the MCP server (/mcp). Sign in at the dashboard first; a POST also sends the '
+                                    'page\'s X-Tutti-Token (docs/API.md, Requests and answers).'},
+            'servers': [{'url': '/'}], 'components': {'securitySchemes': SECURITY}, 'paths': dict(sorted(paths.items()))}
 
 
 def from_doc(path, version=None):

@@ -67,10 +67,12 @@ dashboard refuses to start otherwise.
 
 ### OpenAPI (Swagger)
 
-`GET /api/openapi.json` is this section as an OpenAPI 3.1 document (`tutti/openapi.py`): one operation per row of the
-tables below, with who may call it, what it answers and, for a POST, its example body. Load it into any Swagger UI, editor
+`GET /api/openapi.json` is this section, the household coordinator's routes and the MCP endpoint as an OpenAPI 3.1 document
+(`tutti/openapi.py`): one operation per row of the tables below, with who may call it, its security scheme, what it answers
+and, for a POST, its example body. Load it into any Swagger UI, editor
 or client generator; the dashboard shows it itself at `/api-docs.html` (no third-party script). The same document is kept
-as `docs/openapi.json`; `python3 -m tutti.apidoc --write` makes both and the check fails when either is stale.
+as `docs/openapi.json` and `docs/openapi.yaml`; `python3 -m tutti.apidoc --write` makes them and the check fails when one is
+stale, or when a route in the server code is missing from `docs/openapi.yaml` (tests/test_apidoc.py).
 
 ### Hosts (machine -> host, t406)
 

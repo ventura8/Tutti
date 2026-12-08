@@ -14,6 +14,7 @@
 ### Fixed
 
 - Security status reads open pull requests through the GitHub CLI and counts a missing code-scanning analysis as zero reports (t154).
+- Failover setup copies SSH routes to the backup main. `tutti failover check` reports a mismatched route (t158).
 
 - Usage: a stale reading no longer offers work through the planner. The owner's account (Claude) and the 5 h windows
   under a weekly limit (agy) took their Do line and task count from the plan, which ignored `stale`: Claude showed 0 % with

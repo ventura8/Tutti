@@ -4,11 +4,13 @@ import json
 import os
 import time
 import unittest
+from pathlib import Path
+from unittest.mock import Mock
 
 import tmpdirs
 import yaml
 
-from tutti import config, coordinator, failover, failovercmd, statebudget, watchdog
+from tutti import config, coordinator, failover, failovercmd, failoverroutes, statebudget, watchdog
 
 CONFIG = {
     'project': {'state': 'STATE'},
@@ -33,6 +35,33 @@ def make_cfg(me=None, backup=''):
     with open(path, 'w', encoding='utf8') as f:
         yaml.safe_dump(raw, f)
     return config.load(path)
+
+
+class BackupRoutesTest(unittest.TestCase):
+    def test_setup_writes_only_peer_routes_and_preserves_backup_config_on_refresh(self):
+        cfg = make_cfg()
+        cfg['failover']['reach'] = {'laptop': 'owner@main.example'}
+        run = Mock()
+        run.return_value.returncode = 0
+        run.return_value.stdout = 'hostname host.example\nuser worker\nport 2222\nidentityfile private.example\n'
+        routes = failoverroutes.collect(cfg, 'nuc', run)
+        self.assertEqual(set(routes), {'pc.example', 'main.example'})
+        folder = Path(tmpdirs.mkdtemp())
+        original = b'Host other.example\n    Port 2200\n'
+        (folder / 'config').write_bytes(original)
+        failoverroutes.install(routes, folder)
+        failoverroutes.install({'pc.example': routes['pc.example']}, folder)
+        self.assertEqual((folder / 'config').read_bytes(), failoverroutes.INCLUDE + original)
+        managed = folder / 'tutti-failover-routes'
+        self.assertEqual(managed.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(managed.read_text(), 'Host pc.example\n    HostName host.example\n    User worker\n    Port 2222\n')
+
+    def test_readiness_names_a_missing_route_and_its_repair(self):
+        run = Mock()
+        run.return_value.returncode = 0
+        run.return_value.stdout = 'hostname pc.example\nuser other\nport 22\n'
+        with self.assertRaisesRegex(failover.FailoverError, 'pc.example.*tutti failover setup'):
+            failoverroutes.check({'pc.example': ['box.example', 'worker', '2222']}, run)
 
 
 class ElectionTest(unittest.TestCase):
@@ -218,7 +247,7 @@ class EdgeTest(unittest.TestCase):
         self.assertEqual(out['machines']['nuc']['host'], 'local')
         self.assertEqual(out['failover']['me'], 'nuc')
         self.assertTrue(out['project']['state'].startswith('/home/other/.tutti-failover'))
-        self.assertEqual(out['machines']['laptop']['host'], 'laptop.invalid')   # never two machines that are local
+        self.assertEqual(out['machines']['laptop']['host'], 'laptop')   # never two machines that are local
 
     def test_the_backup_copy_of_the_config_is_valid_there(self):
         cfg = make_cfg(me='nuc', backup='nuc')

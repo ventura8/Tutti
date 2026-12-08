@@ -2163,12 +2163,12 @@ usage: tutti main [-h] [--yes] [agent] [machine_name]
 the backup main machine: status, setup (copy Tutti there and start the rounds), tick (one round), run (the rounds, as a service), leave (this main shuts down)
 
 ```text
-usage: tutti failover [-h] [--json] [{status,setup,tick,run,leave,beat,hand-back,retire}]
+usage: tutti failover [-h] [--json] [{status,setup,check,tick,run,leave,beat,hand-back,retire}]
 ```
 
 | Argument | What it does | Default |
 | --- | --- | --- |
-| `action {status,setup,tick,run,leave,beat,hand-back,retire}` |  | `status` |
+| `action {status,setup,check,tick,run,leave,beat,hand-back,retire}` |  | `status` |
 | `--to` | ==SUPPRESS== |  |
 | `--term` | ==SUPPRESS== | `0` |
 | `--json` | answer as JSON (what the main reads over ssh) |  |

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import config, failover, followmain, remote, selfheal, statebudget, watchdog, yamledit
+from . import config, failover, failoverroutes, followmain, remote, selfheal, statebudget, watchdog, yamledit
 
 UNIT = 'tutti-failover.service'
 
@@ -85,6 +85,7 @@ def setup_backup(cfg, backup, run=subprocess.run, say_fn=say):
         text = failover.backup_config_text(cfg, f.read(), backup, os.path.expanduser('~'), home)
     run(['ssh', '-o', 'BatchMode=yes', dest, f'umask 077 && cat > {d}/tutti.config.yaml'], input=text, text=True, check=True,
         capture_output=True, timeout=30)
+    failoverroutes.sync(cfg, backup, run, 'install')
     ok, sent = failover.push(cfg, backup, run)
     unit = unit_text(f'{d}/tutti/bin/tutti', f'{d}/tutti.config.yaml').replace('~', home)
     run(['ssh', '-o', 'BatchMode=yes', dest, f'mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/{UNIT} && '
@@ -281,11 +282,15 @@ def cmd_failover(cfg, a):
         return loop(cfg) or 0
     if a.action == 'leave':
         return leave(cfg)
-    if a.action == 'setup':
+    if a.action in ('setup', 'check'):
         try:
             backup, why = chosen_backup(cfg)
             if not backup:
                 raise failover.FailoverError(f'no backup main machine ({why}): pick one with `tutti main backup <machine>`')
+            if a.action == 'check':
+                failoverroutes.sync(cfg, backup, subprocess.run, 'check')
+                say(f'{backup}: SSH routes match the main')
+                return 0
             setup_backup(cfg, backup)
             say(f'this computer\'s round runs as a user service too: {install_local_unit(cfg)}')
         except (failover.FailoverError, subprocess.SubprocessError) as e:

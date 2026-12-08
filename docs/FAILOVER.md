@@ -24,6 +24,11 @@ hands Tutti back when it returns. Nobody has to do anything.
 under `failover.dir`, default `~/.tutti-failover`) and the state to the backup, and starts the failover round as a user
 service (`tutti-failover.service`) on both machines.
 
+Setup installs the main’s effective SSH host, user and port for each SSH or WSL peer through a managed Include in the backup’s
+`~/.ssh/config`. For the main itself, set `failover.reach.<main>` to its SSH destination or configure its machine name as an alias.
+Run `tutti failover check` on the main to compare the backup’s effective routes. Rerun setup after changing a route. The backup
+uses its own SSH credentials.
+
 ## Keeping it current
 
 The backup's code follows the main's: whenever the main machine's commit changes (it follows origin's main by itself,

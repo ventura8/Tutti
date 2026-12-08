@@ -340,6 +340,7 @@ include tutti/durable.py
 include tutti/energy.py
 include tutti/failover.py
 include tutti/failovercmd.py
+include tutti/failoverroutes.py
 include tutti/fairshare.py
 include tutti/files.py
 include tutti/fill.py

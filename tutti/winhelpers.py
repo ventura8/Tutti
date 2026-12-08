@@ -6,7 +6,8 @@
   nobody touched it (w5090, 2026-11-16: always "someone is at its keyboard"), so both the ssh session and `query user` are wrong;
 - LibreHardwareMonitor (winget, else choco, both pinned to LHM_VERSION; each checks the installer's hash), started
   minimised to the tray at logon by a scheduled task with highest privileges (created once from the
-  elevated ssh session: no prompt), with its web server on 127.0.0.1:8085 only, whose data.json gives the CPU package temperature and power (0.9.x dropped the WMI namespace).
+  elevated ssh session: no prompt), with its web server on 127.0.0.1:8085 only, whose data.json gives
+  the CPU package temperature and power (0.9.x dropped the WMI namespace).
 
 `ensure(machine)` is idempotent and runs at most once an hour per machine."""
 import base64

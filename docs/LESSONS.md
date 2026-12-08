@@ -763,4 +763,5 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
   owner path (`plan_alone`) and the weekly-limit path (`bind`) set the room and the Do line again from their plan. A Claude
   reading 140 h old, rolled to 0 % at its reset, read "spend: about 2 tasks" while the true week stood at 45 %. Fix: both
   planner paths keep the stale reminder and offer nothing; a test per path.
-- A CPU stop raised toward the chip's critical temperature blue-screened the PC under load (2026-12-08): `heat.use_cpu_crit` is opt-in, the fixed `stop_c` (98 °C) is the default.
+- `heat.use_cpu_crit` stays opt-in and the fixed `stop_c` (98 °C) the default (2026-12-08): a full-load crash on the PC was under investigation when the
+  sensor limit landed. It was later traced to NVIDIA's display driver (`nvlddmkm.sys` 621.40, a kernel stack overflow), not to heat; raising the limit stays opt-in only.

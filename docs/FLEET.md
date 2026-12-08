@@ -320,7 +320,7 @@ On Linux, Tutti reads the lowest valid `temp*_crit` from the machine's `coretemp
 With `heat.use_cpu_crit: true` (opt-in) and a configured `heat.stop_c`, the CPU stops at the higher of that setting and the critical temperature minus 2 °C.
 For example, a 92 °C floor and a 105 °C critical temperature allow work below 103 °C.
 The GPU and machines without a readable CPU critical temperature use `stop_c` directly.
-By default (`use_cpu_crit: false`) the CPU stops at the fixed `stop_c`: a PC blue-screened under load near its critical temperature (owner, 2026-12-08). The slot cap still applies at `heat.cap_c`.
+By default (`use_cpu_crit: false`) the CPU stops at the fixed `stop_c`. Raising the limit toward the critical temperature is opt-in only (owner, 2026-12-08). The slot cap still applies at `heat.cap_c`.
 
 A machine is refused when it is paused (owner, heat guard, blocked hours), at or above its CPU or GPU stop temperature (or capped at
 `heat.cap_c`), inside its limited hours, unreachable, yielding, over its load ratio, without a free slot, or when other

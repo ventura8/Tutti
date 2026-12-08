@@ -316,7 +316,13 @@ read -r m lease < <(tutti may-run --who ship.sh --lease 120 nuc pc)   # and hold
 tutti may-run --release "$lease"             # when the run ends
 ```
 
-A machine is refused when it is paused (owner, heat guard, blocked hours), at or above `heat.stop_c` (or capped at
+On Linux, Tutti reads the lowest valid `temp*_crit` from the machine's `coretemp` or `k10temp` hwmon sensors.
+With a configured `heat.stop_c`, the CPU stops at the higher of that setting and the critical temperature minus 2 °C.
+For example, a 92 °C floor and a 105 °C critical temperature allow work below 103 °C.
+The GPU and machines without a readable CPU critical temperature use `stop_c` directly.
+Set `machines.<machine>.heat.use_cpu_crit: false` for a fixed CPU stop temperature. The slot cap still applies at `heat.cap_c`.
+
+A machine is refused when it is paused (owner, heat guard, blocked hours), at or above its CPU or GPU stop temperature (or capped at
 `heat.cap_c`), inside its limited hours, unreachable, yielding, over its load ratio, without a free slot, or when other
 callers' live slot leases (<project.state>/slot-leases.json) already fill its `slots`. `--wait <min>` asks again each
 minute. The caller who holds the machine's session lease (`tutti lease claim machine <m> --who <w>`; pass `--who` or set

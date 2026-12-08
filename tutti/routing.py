@@ -26,6 +26,8 @@ class Probe:
     disk_gb: float | None = None   # the least free space on its work disks (home, a WSL machine's C:), None when unreadable
     read_at: float = 0.0           # when the temperature was read (epoch seconds), 0 when unknown: an old one is read again
 
+    cpu_crit_c: float | None = None
+
     def hottest(self):
         """(degrees C, 'CPU' or 'GPU') of the hotter of the two, or (None, '') when neither is readable."""
         found = [(t, w) for t, w in ((self.temp, 'CPU'), (self.gpu_temp, 'GPU')) if t is not None]
@@ -104,7 +106,7 @@ def parse_probe(text):
         idle = float(parts[7]) if len(parts) > 7 and parts[7] != '-' else None
         disk = float(parts[8]) if len(parts) > 8 and parts[8] != '-' else None
         return Probe(True, int(parts[0]), float(parts[1]), max(1, int(parts[2])), parts[3] == '1', temp, gpu_temp=gpu, mem_gb=mem,
-                     idle_s=idle, disk_gb=disk)
+                     idle_s=idle, disk_gb=disk, cpu_crit_c=parse_temp(parts[9]) if len(parts) > 9 else None)
     except (IndexError, ValueError):
         return Probe()
 
@@ -116,8 +118,9 @@ def heat_unfit(machine, probe):
     t, which = probe.hottest()
     if t is None or not heat:
         return ''
-    if heat.get('stop_c') is not None and t >= heat['stop_c']:
-        return f'too hot: {which} {t:.0f} C (nothing new at {heat["stop_c"]:g} C or more)'
+    sensor, label, limit = controls.stop_reading(machine, probe)
+    if limit is not None and sensor >= limit:
+        return f'too hot: {label} {sensor:.0f} C (nothing new at {limit:g} C or more)'
     busy = int(machine.get('slots', 1)) - probe.free
     hot_slots = int(heat.get('hot_slots', 1))
     if heat.get('cap_c') is not None and t >= heat['cap_c'] and busy >= hot_slots:

@@ -30,23 +30,27 @@ fi
 [ $# -gt 0 ] || { echo "usage: slot.sh <command...>" >&2; exit 2; }
 avail_gb() { awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo; }
 # the CPU package zone (else the hottest zone that is not ACPI, Wi-Fi, NVMe, PCH or battery; same rule as
-# tutti/remote.py ZONE_TEMP) and the hottest GPU (nvidia-smi, in WSL from /usr/lib/wsl/lib), in whole degrees C;
+# tutti/remote.py ZONE_TEMP) and the hottest GPU (nvidia-smi, in WSL from /usr/lib/wsl/lib), in millidegrees;
 # 0 when none is readable. NVIDIA_SMI names the program (tests point it elsewhere; `none` skips it).
-temp_c() {
-	local t g smi="${NVIDIA_SMI:-}"
+sensor_temps() {
+	local t g=0 smi="${NVIDIA_SMI:-}"
 	t=$(compgen -G "${THERMAL_GLOB:-/sys/class/thermal/thermal_zone*/temp}" | while read -r f; do
 		echo "$(cat "${f%/temp}/type" 2>/dev/null || echo -) $(cat "$f" 2>/dev/null || echo 0)"
 	done | awk '{v=$NF+0; $NF=""; ty=tolower($0); if (v<1000||v>125000) next;
 		if (ty ~ /^(x86_pkg_temp|cpu[-_]thermal|soc[-_]thermal|cpu[-_]?pkg|k10temp|zenpower) *$/) {if (v>p) p=v}
 		else if (ty !~ /acpitz|int3400|iwlwifi|wifi|nvme|pch|battery|bat[0-9]|b0d4|skin|ambient|charger/) {if (v>o) o=v}}
 		END{print (p>0?p:o)+0}')
-	t=$(( ${t:-0} / 1000 ))
 	if [ -z "$smi" ]; then smi=$(command -v nvidia-smi || echo /usr/lib/wsl/lib/nvidia-smi); fi
 	if [ "$smi" != none ] && [ -x "$smi" ]; then
 		g=$("$smi" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | cut -d. -f1 | sort -n | tail -n 1)
-		if [ -n "$g" ] && [ "$g" -gt "$t" ] 2>/dev/null; then t=$g; fi
+		[[ "$g" =~ ^[0-9]+$ ]] || g=0
 	fi
-	echo "$t"
+	echo "${t:-0} $((10#$g * 1000))"
+}
+temp_c() {
+	local t g
+	read -r t g < <(sensor_temps)
+	echo "$(( (t > g ? t : g) / 1000 ))"
 }
 # how many of the other slots are held right now
 busy_others() {
@@ -59,13 +63,18 @@ busy_others() {
 }
 # why the machine is too hot to start now, or nothing
 too_hot() {
-	local t
-	t=$(temp_c)
-	[ "$t" -gt 0 ] || return 1
-	if [ -n "${HEAT_STOP_C:-}" ] && [ "$t" -ge "$HEAT_STOP_C" ]; then
-		echo "too hot: $t C (nothing new at $HEAT_STOP_C C or more)"
-		return 0
+	local t cpu gpu reason
+	read -r cpu gpu < <(sensor_temps)
+	if [ -n "${HEAT_STOP_C:-}" ]; then
+		reason=$(awk -v cpu="$cpu" -v gpu="$gpu" -v floor="$HEAT_STOP_C" -v crit="${CPU_CRIT_MC:-0}" 'BEGIN {
+			limit = crit / 1000 - 2
+			if (limit < floor) limit = floor
+			if (gpu / 1000 >= floor) printf "too hot: %g C (nothing new at %g C or more)", gpu / 1000, floor
+			else if (cpu / 1000 >= limit) printf "too hot: %g C (nothing new at %g C or more)", cpu / 1000, limit
+		}')
+		if [ -n "$reason" ]; then echo "$reason"; return 0; fi
 	fi
+	t=$(( (cpu > gpu ? cpu : gpu) / 1000 ))
 	if [ -n "${HEAT_CAP_C:-}" ] && [ "$t" -ge "$HEAT_CAP_C" ] && [ "$(busy_others "$1")" -ge "${HOT_SLOTS:-1}" ]; then
 		echo "hot: $t C, at most ${HOT_SLOTS:-1} run(s) at $HEAT_CAP_C C or more"
 		return 0

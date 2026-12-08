@@ -67,9 +67,8 @@ def verdict(machine, probe, leases, who, now, now_dt=None, leased=False):
 
 def cooled(machine, probe):
     """True when a fresh reading is under the machine's resume threshold (heat.cap_c, else heat.stop_c)."""
-    limit = controls.resume_limit(machine)
-    t, _ = probe.hottest() if probe.reachable else (None, '')
-    return limit is not None and t is not None and t < limit
+    t, _, limit = controls.resume_reading(machine, probe)
+    return limit is not None and t < limit
 
 
 def judge(m, name, probe_fn, reprobe_fn, leases, who, now, now_dt, leased):

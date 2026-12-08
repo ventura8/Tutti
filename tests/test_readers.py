@@ -618,6 +618,20 @@ class ReadersTest(unittest.TestCase):
         self.assertEqual(pacing.parse_time(limit['at']), requested_at)
         scan.assert_called_once_with(requested_at)
 
+    def test_refresh_reports_as_of_completion(self):
+        cfg = cfg_of(self.tmp.name, {'agy-claude': ACCOUNTS['agy-claude']})
+        self.cfg = cfg
+        reader = self.fake({'agy': (AGY, None)})
+        self.t[0] = NOW.timestamp() + 1
+        args = cli.parser().parse_args(['usage', 'refresh'])
+        out = io.StringIO()
+        with mock.patch('tutti.cli.datetime', wraps=datetime) as clock, mock.patch('tutti.cli.readers.Readers', return_value=reader), \
+                redirect_stdout(out), redirect_stderr(out):
+            clock.now.side_effect = [NOW, NOW + timedelta(seconds=2)]
+            self.assertEqual(cli.cmd_usage(cfg, args), 0)
+        self.assertIsNotNone(pacing.latest(pacing.read_log(cfg['usage']['log']), 'agy-claude'))
+        self.assertNotIn('in the future', out.getvalue())
+
     def test_cli_at_does_not_forge_local_provider_observation(self):
         self.cfg = cfg_of(self.tmp.name, {'agy-claude': ACCOUNTS['agy-claude']})
         reader = self.fake({'agy': (AGY, None)})

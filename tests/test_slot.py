@@ -54,6 +54,14 @@ class SlotHeatTest(unittest.TestCase):
         self.assertEqual(p.wait(5), 0)
         self.assertIn('too hot: 99 C', p.stderr.read())
 
+    def test_cpu_critical_limit_is_applied_at_start(self):
+        self.heat(103500)
+        p = self.start(HEAT_STOP_C='92', CPU_CRIT_MC='105500')
+        self.assertFalse(self.started_within(0.8))
+        self.heat(103499)
+        self.assertTrue(self.started_within(5))
+        self.assertEqual(p.wait(5), 0)
+
     def test_hot_caps_the_slots_but_a_cool_machine_runs_at_once(self):
         self.heat(90000)
         with open(os.path.join(self.tmp.name, '1.lock'), 'w') as held:

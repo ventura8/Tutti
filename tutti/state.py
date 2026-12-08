@@ -231,6 +231,7 @@ def machine_state(m, p, rank, now=None, idle_s=None, quiet_hours=None):
             'cores': p.cores if p.reachable else None,
             'reachable': p.reachable, 'paused': p.yielding, 'status': status, 'reason': reason or 'fit: takes the next run', 'rank': rank,
             'min_free_gb': m['min_free_gb'], 'temp_c': p.temp if p.reachable else None, 'heat': m.get('heat'),
+            'cpu_crit_c': p.cpu_crit_c,
             'gpu_temp_c': p.gpu_temp if p.reachable else None, 'temp_note': p.temp_note if p.reachable else '',
             'containers': list(getattr(p, 'containers', []) or []), 'readings': getattr(p, 'readings', None),
             'owner_paused': m.get('paused'), 'use_pct': pct, 'use_why': pct_why, 'limit': m.get('limit'),

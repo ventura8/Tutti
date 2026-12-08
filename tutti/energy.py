@@ -172,10 +172,12 @@ def lspci_gpu(text):
     return None
 
 
-def denied(intel, rapl):
-    """What the machine refused to read and the one-time fix: intel_gpu_top without CAP_PERFMON, RAPL's root-only counter."""
+def denied(intel, rapl, gpu_measured=False):
+    """What the machine refused to read and the one-time fix: intel_gpu_top without CAP_PERFMON, RAPL's root-only counter.
+
+    No intel_gpu_top hint when another GPU (NVIDIA, AMD, Arc via xpu-smi) already gave the power (t197)."""
     out = []
-    if intel and 'Permission denied' in intel:
+    if intel and 'Permission denied' in intel and not gpu_measured:
         out.append('the GPU power needs intel_gpu_top allowed once: `sudo setcap cap_perfmon+ep "$(command -v intel_gpu_top)"`')
     if (rapl or '').strip() == 'rapl':
         out.append('the CPU power needs the RAPL counter readable: '
@@ -193,7 +195,7 @@ def parse_power(text):
         parse_nvidia(s.get('nvidia')) or {'gpu': None, 'gpu_w': None, 'util': None, 'source': ''}
     out = {'util': None, **out, 'cpu_w': counters.get('cpu_w')}
     out['gpu'] = out.get('gpu') or lspci_gpu(s.get('lspci'))
-    out['denied'] = denied(s.get('intel'), s.get('denied'))
+    out['denied'] = denied(s.get('intel'), s.get('denied'), gpu_measured=bool(gpu))
     for k in ('ps', 'tags'):
         try:
             out[k] = json.loads(s[k]) if s.get(k) else None

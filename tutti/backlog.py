@@ -142,6 +142,16 @@ def _when(ts):
         return str(ts)
 
 
+def _attempt_field(key, value):
+    """One recorded field of an attempt, every line indented under it: a stored traceback reads as that attempt's past log,
+    never as a crash of the command that shows it."""
+    rows = str(value).splitlines() or ['']
+    if len(rows) == 1:
+        return [f'   {key}: {rows[0]}']
+    label = 'tail (the end of that attempt\'s log, recorded then)' if key == 'tail' else key
+    return [f'   {label}:'] + [f'   | {r}' for r in rows]
+
+
 def full_text(t):
     """A task's whole record as plain text: every field, the notes and each attempt with its reason (`tutti backlog show`)."""
     from . import priority
@@ -167,7 +177,7 @@ def full_text(t):
                      + (f' ({a["class"]})' if a.get('class') else ''))
         for key in ('signature', 'why', 'stat', 'tail'):
             if a.get(key):
-                lines.append(f'   {key}: {a[key]}')
+                lines += _attempt_field(key, a[key])
     return '\n'.join(lines)
 
 

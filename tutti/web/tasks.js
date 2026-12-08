@@ -20,7 +20,46 @@ function taskRow(t) {
             if (shown && typeof loadTaskDetail === 'function') void loadTaskDetail(t.id, body);
         } }, el('summary', { class: 'row__name', text: t.title, 'aria-label': `${t.id}: ${t.title}. Show everything it has` }), body),
         el('p', { class: 'row__note', text: facts }),
+        t.status !== 'done' && t.status !== 'dropped' ? priorityPicker(t) : null,
         t.why ? el('p', { class: 'row__note', text: `Waiting: ${t.why}` }) : null);
+}
+
+const PRIORITIES = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'];
+const levelOf = (p) => (PRIORITIES.includes(p) ? Number(p[1]) : 5);
+const taskNum = (id) => Number(String(id).slice(1)) || 0;
+
+// t308: the priority changes here at once (the row moves in its subtab), then the backlog saves it; a refusal puts it back
+function priorityPicker(t) {
+    const pick = el('select', { class: 'tasks__priority', 'aria-label': `Priority of ${t.id}`,
+        onchange: () => void setPriority(t, pick.value) },
+    ...PRIORITIES.map((p) => el('option', { value: p, text: p, selected: p === t.priority })),
+    t.priority === 'untriaged' ? el('option', { value: 'untriaged', text: 'untriaged', selected: true, disabled: true }) : null);
+    return el('label', { class: 'row__note' }, 'Priority ', pick);
+}
+
+function sortBucket(b) {
+    if (b.key !== 'done') b.items.sort((x, y) => levelOf(x.priority) - levelOf(y.priority) || taskNum(x.id) - taskNum(y.id));
+}
+
+async function setPriority(t, value) {
+    const before = t.priority;
+    t.priority = value;
+    for (const b of TASKS.data?.buckets || []) if (b.items.includes(t)) sortBucket(b);
+    drawTasks();
+    document.querySelector(`[data-task="${CSS.escape(t.id)}"] .tasks__priority`)?.focus();
+    try {
+        const res = await fetch('/api/queue', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tutti-Token': TOKEN },
+            body: JSON.stringify({ kind: 'task', id: t.id, action: 'priority', to: value }),
+        });
+        const answer = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(answer.error || `the dashboard answered ${res.status}`);
+    } catch (err) {
+        t.priority = before;
+        for (const b of TASKS.data?.buckets || []) if (b.items.includes(t)) sortBucket(b);
+        drawTasks();
+        if (typeof showBanner === 'function') showBanner(el('strong', { text: `The priority of ${t.id} was not changed. ` }), err.message);
+    }
 }
 
 function tasksTabs(buckets) {
@@ -76,4 +115,4 @@ if (typeof document === 'object' && document.addEventListener) {
     window.addEventListener('hashchange', maybe);
 }
 
-if (typeof module !== 'undefined') module.exports = { taskRow, tasksTabs, TASKS };
+if (typeof module !== 'undefined') module.exports = { taskRow, tasksTabs, TASKS, setPriority, sortBucket };

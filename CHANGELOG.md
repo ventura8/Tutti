@@ -4,6 +4,8 @@
 
 ### Added
 
+- The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
+  `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).
 - One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
   and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is
   not asked again that round) (t132).

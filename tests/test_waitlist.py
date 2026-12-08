@@ -59,6 +59,14 @@ class Waitlist(unittest.TestCase):
         self.assertEqual(waitlist.act(self.cfg, {'kind': 'task', 'id': 't9', 'action': 'run'})[0], 404)
         self.assertIn('/api/queue', dashboard.ADMIN_PATHS)
 
+    def test_an_admin_sets_a_task_priority_from_the_tasks_tab(self):   # t308
+        code, answer = waitlist.act(self.cfg, {'kind': 'task', 'id': 't2', 'action': 'priority', 'to': 'p1'})
+        self.assertEqual((code, answer['priority']), (200, 'P1'))
+        self.assertEqual(backlog.find(backlog.load(self.cfg), 't2')['priority'], 1)
+        self.assertEqual(waitlist.act(self.cfg, {'kind': 'task', 'id': 't2', 'action': 'priority', 'to': 'P9'})[0], 400)
+        waitlist.act(self.cfg, {'kind': 'task', 'id': 't3', 'action': 'cancel'})
+        self.assertEqual(waitlist.act(self.cfg, {'kind': 'task', 'id': 't3', 'action': 'priority', 'to': 'P0'})[0], 404)
+
     @unittest.skipUnless(shutil.which('node'), 'node is not installed')
     def test_the_page_renders_each_queued_item_with_its_reason(self):
         with open(os.path.join(dashboard.WEB, 'queue.js'), encoding='utf8') as f:

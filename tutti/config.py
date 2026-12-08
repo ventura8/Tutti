@@ -1127,7 +1127,7 @@ def repo_dir(repo, name='', run=subprocess.run):
     empty = not os.path.exists(path) or (os.path.isdir(path) and not os.listdir(path))
     if url and empty:
         try:
-            r = run(['git', 'clone', '--quiet', url, path], capture_output=True, text=True, timeout=900)
+            r = run(['git', 'clone', '--quiet', '--', url, path], capture_output=True, text=True, timeout=900)
         except (OSError, subprocess.SubprocessError) as e:
             raise RepoMissing(f'{path} is not a git work tree on this machine and cloning {url} failed ({e}): clone it there '
                               f'by hand or fix {key}.path') from e

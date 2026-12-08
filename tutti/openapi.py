@@ -55,8 +55,10 @@ MCP_ERRORS = {'401': {'description': 'no or a wrong Authorization: Bearer token 
               '403': {'description': 'sent by a web page of another site (a foreign Origin header)'}}
 DASHBOARD_PORT = 4777   # the default dashboard.port: the committed document assumes it, a running dashboard passes its own
 # the coordinator and the MCP server listen on their own ports (coordinator.py, mcpserver.py), so their paths get their own server
-HH_SERVERS = [{'url': 'http://{host}:4778', 'variables': {'host': {'default': 'localhost'}}}]
-MCP_SERVERS = [{'url': 'http://{host}:4779', 'variables': {'host': {'default': 'localhost'}}}]
+# the scheme is a variable: both listen on plain HTTP on the LAN or VPN by default, and on HTTPS behind a TLS proxy
+SERVER_VARIABLES = {'scheme': {'default': 'http', 'enum': ['http', 'https']}, 'host': {'default': 'localhost'}}
+HH_SERVERS = [{'url': '{scheme}://{host}:4778', 'variables': SERVER_VARIABLES}]
+MCP_SERVERS = [{'url': '{scheme}://{host}:4779', 'variables': SERVER_VARIABLES}]
 MCP = ('/mcp', 'post', {'tags': ['MCP server'], 'summary': 'The MCP server (JSON-RPC over HTTP, docs/API.md, The MCP server)',
                         'description': 'Model Context Protocol requests; its tools are listed in docs/API.md.',
                         'security': [{'mcpToken': []}],
@@ -103,6 +105,22 @@ def operations(text, section=SECTION, tag='Dashboard'):
     return out
 
 
+def _security(path, who, household):
+    """The security requirement of one route: none for the open routes, else the household signature or the session."""
+    if path in ('/hh/join', '/hh/health') or who == 'anyone':
+        return []
+    return [{'householdSignature': []}] if household else [{'dashboardSession': []}]
+
+
+def _request_body(row):
+    """A POST's JSON body, with the table row's example when it has one."""
+    media = {'schema': {'type': 'object'}}
+    example = _example(row.get('body') or '')
+    if example is not None:
+        media['example'] = example
+    return {'required': True, 'content': {'application/json': media}}
+
+
 def _operation(row, tag):
     """(path, method, op) of one table row, or None for a row that names no route."""
     path = _path(row.get('route', ''))
@@ -113,15 +131,12 @@ def _operation(row, tag):
     answer = _plain(row.get('answer') or row.get('answer and errors') or row.get('what it does') or '')
     household = tag == HH_TAG
     op = {'tags': [tag], 'summary': answer[:120], 'description': answer, 'x-who': who,
-          'security': [] if path in ('/hh/join', '/hh/health') or who == 'anyone' else
-          [{'householdSignature': []}] if household else [{'dashboardSession': []}],
+          'security': _security(path, who, household),
           'responses': {'200': {'description': 'OK (JSON)'}, **(HH_ERRORS if household else DASH_ERRORS)}}
     if '{id}' in path:
         op['parameters'] = [{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'string'}}]
-    example = _example(row.get('body') or '')
     if method == 'POST':
-        op['requestBody'] = {'required': True, 'content': {'application/json': {
-            'schema': {'type': 'object'}, **({'example': example} if example is not None else {})}}}
+        op['requestBody'] = _request_body(row)
     successor = hostapi.DEPRECATED.get(path)
     if successor:
         op['deprecated'] = True

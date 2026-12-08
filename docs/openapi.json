@@ -2141,10 +2141,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2193,10 +2200,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2231,10 +2245,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2283,10 +2304,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2331,10 +2359,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2383,10 +2418,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2435,10 +2477,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2487,10 +2536,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2539,10 +2595,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4778",
+     "url": "{scheme}://{host}:4778",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }
@@ -2628,10 +2691,17 @@
    },
    "servers": [
     {
-     "url": "http://{host}:4779",
+     "url": "{scheme}://{host}:4779",
      "variables": {
       "host": {
        "default": "localhost"
+      },
+      "scheme": {
+       "default": "http",
+       "enum": [
+        "http",
+        "https"
+       ]
       }
      }
     }

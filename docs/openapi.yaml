@@ -1258,10 +1258,15 @@ paths:
       - Household coordinator (port 4778)
       x-who: ''
     servers: &id007
-    - url: http://{host}:4778
-      variables:
+    - url: '{scheme}://{host}:4778'
+      variables: &id008
         host:
           default: localhost
+        scheme:
+          default: http
+          enum:
+          - http
+          - https
   /hh/code:
     post:
       description: A new join code (the household's admin only, else 403).
@@ -1488,10 +1493,8 @@ paths:
       tags:
       - MCP server
     servers:
-    - url: http://{host}:4779
-      variables:
-        host:
-          default: localhost
+    - url: '{scheme}://{host}:4779'
+      variables: *id008
   /settings:
     get:
       description: The Settings page.

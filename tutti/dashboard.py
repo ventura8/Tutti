@@ -1195,6 +1195,13 @@ def state_cache(collector):
     return cache
 
 
+def changed(collector, code):
+    """After a POST: one that succeeded makes the page's next /api/state show what it changed (t956)."""
+    cache = collector.__dict__.get('state_cache')
+    if code < 400 and cache is not None:
+        cache.invalidate()
+
+
 def state_response(collector, headers):
     """(status, body, extra headers) for GET /api/state: 304 when the page already has this answer (If-None-Match), the
     body gzipped when the browser takes it. The page then only parses and renders an answer that changed."""
@@ -1424,8 +1431,7 @@ def make_handler(collector, token):
             code, answer, extra = reported('dashboard-post', any_post, getattr(self.server, 'auth', None), collector, self.headers,
                                            path, self.server.server_address[1], token, read)
             gone = hostapi.deprecation(self.path.split('?', 1)[0])
-            if code < 400 and collector.__dict__.get('state_cache') is not None:
-                collector.state_cache.invalidate()   # the page's next /api/state shows what this changed (t956)
+            changed(collector, code)
             answer_post(self, code, answer, {**(extra or {}), **gone} if gone else extra)
 
     return Handler

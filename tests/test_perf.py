@@ -1,12 +1,14 @@
 """Token and runtime savings: compacted output for agents, shared ssh connections, automatic compaction of a context."""
 import io
+import json
 import os
 import socket
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from tutti import autocompact, autopilot, compact, config, controls, dashboard, delegate, remote, workers
+from tutti import autocompact, autopilot, backlog, compact, config, controls, dashboard, delegate, remote, workers
 
 
 class CompactTest(unittest.TestCase):
@@ -330,6 +332,13 @@ class BackgroundState(unittest.TestCase):
         self.assertNotEqual(c.get(fake)[1], first[1])   # assembled now, not served stale
         c.rebuild(fake, c.gen - 1)   # a background assembly begun before the change is dropped
         self.assertEqual(c.stats['built'], 2)
+        holder = SimpleCollector(None)
+        holder.state_cache = c
+        dashboard.changed(holder, 403)   # a refused POST changed nothing
+        self.assertFalse(c.dirty)
+        dashboard.changed(holder, 200)
+        self.assertTrue(c.dirty)
+        dashboard.changed(SimpleCollector(None), 200)   # no cache yet: nothing to do
 
     def test_a_failing_background_assembly_keeps_the_last_answer(self):
         c = dashboard.StateCache(clock=lambda: 0.0, background=True)
@@ -343,9 +352,6 @@ class BackgroundState(unittest.TestCase):
     def test_a_large_household_is_answered_fast_once_the_round_assembled_it(self):
         """A realistic large state (700 backlog tasks, 3000 usage readings, 2000 job log lines): the probe round's
         assembly answers the first page, and a request past STATE_FRESH is served without assembling again."""
-        import json
-        import time
-        from tutti import backlog
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         cfg = config.normalise({'project': {'state': tmp.name},

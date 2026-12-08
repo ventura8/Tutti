@@ -103,3 +103,20 @@ the main agent's tools, the welcome-back summary).
 A failing-task diagnosis must give one explicit action: retry needs a concrete fix and person needs a reason. Invalid or incomplete output leaves the task unchanged and waits for the normal retry cooldown; validation does not prove the model's diagnosis is correct (t244).
 
 Automatic answers compare the complete parked task and question revision under their locks; changed task details require a fresh review (t278). The two files are not crash-atomic.
+
+## Slack and Discord
+
+Each batch of the owner's questions that reaches the "Questions from Tutti" chat is also posted to a Slack or Discord
+incoming webhook when one is set (t181):
+
+```yaml
+integrations:
+  slack:   {url_env: TUTTI_SLACK_WEBHOOK}     # https://hooks.slack.com/...
+  discord: {url_env: TUTTI_DISCORD_WEBHOOK}   # https://discord.com/api/webhooks/...
+```
+
+The URL is a secret: it goes into Tutti's secret file or the environment under that name, never into the config. Only an
+https URL on the service's own webhook host is used. The text is plain; Slack's `<`, `>` and `&` are escaped and Discord's
+`allowed_mentions` is empty, so a question can never ping a channel. A failed post is logged and the chat delivery stands.
+Other users' questions stay private and are never posted. Answers still come through the chat, the Needs card or
+`tutti needs answer`.

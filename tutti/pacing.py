@@ -182,6 +182,8 @@ def room_tasks(p, used, task_pct):
 
 def staleness(name, a, reading_at, now):
     """Report missing, future-dated or old measurements, including automatically read accounts."""
+    if a.get('never_use') or a.get('enabled') is False or a.get('paused'):
+        return False, ''   # an inactive account (retired, off or paused) takes no work, so an old reading is no fault
     auto = automatic(name, a)
     if not auto and a.get('stale_hours') == 0:
         return False, ''   # explicit opt-out for manually maintained account reminders

@@ -281,6 +281,12 @@ class AutomaticFreshnessTest(unittest.TestCase):
         fresh = self.now - timedelta(minutes=5)
         self.assertFalse(pacing.staleness('api', {**self.account, 'stale_hours': 0}, fresh, self.now)[0])
 
+    def test_inactive_account_never_goes_stale(self):
+        old = self.now - timedelta(hours=pacing.STALE_HOURS * 30)
+        for flag in ({'enabled': False}, {'never_use': True}, {'paused': True}):
+            self.assertEqual(pacing.staleness('retired', {**self.account, **flag}, old, self.now), (False, ''))
+        self.assertTrue(pacing.staleness('retired', self.account, old, self.now)[0])
+
 
 if __name__ == '__main__':
     unittest.main()

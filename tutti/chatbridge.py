@@ -149,6 +149,38 @@ def now_cursor(kind, now):
     return f'{now:.6f}' if kind == 'slack' else str((int(now * 1000) - 1420070400000) << 22)
 
 
+def answer_all(cfg, kind, e, token, msgs, snap, opener):
+    """Answers the allowed authors' messages; (log lines, the last message id)."""
+    owners = {str(i) for i in e['owner_ids']}
+    lines = []
+    for mid, author, text in msgs:
+        if author is None or str(author) not in owners or not text or len(text) > MAX_TEXT:
+            continue
+        try:
+            post(kind, e, token, reply_to(cfg, text, snap), opener)
+            lines.append(f'{kind}: answered message {mid}')
+        except Exception as ex:  # the reply failed: the message is not read again (no double answers)
+            lines.append(f'{kind}: the reply to {mid} was not sent ({type(ex).__name__})')
+    return lines, msgs[-1][0] if msgs else None
+
+
+def one(cfg, kind, cursor, snap, env, opener, now):
+    """(log lines, the new cursor or None) for one service."""
+    e = bot(cfg, kind)
+    if not e or errors({'integrations': {kind: e}}):
+        return [], None
+    token = secretenv.get(e['bot_token_env'], env).strip()
+    if not token:
+        return [f'{kind}: not read: {e["bot_token_env"]} is empty; set it with the bot token from the {kind} app settings'], None
+    try:
+        msgs = fetch(kind, e, token, cursor, opener)
+    except Exception as ex:  # any network or API failure: said, tried again next round
+        return [f'{kind}: not read ({type(ex).__name__}); the next round tries again'], None
+    if cursor is None:   # first round: start after what is there, never answer old history
+        return [], msgs[-1][0] if msgs else now_cursor(kind, now)
+    return answer_all(cfg, kind, e, token, msgs, snap, opener)
+
+
 def tick(cfg, snap, env=None, opener=None, now=None):
     """Reads each bridged channel's new messages and answers the allowed authors'. Returns log lines (no tokens, no text)."""
     now = time.time() if now is None else now
@@ -160,31 +192,10 @@ def tick(cfg, snap, env=None, opener=None, now=None):
         cursors = {}
     lines, changed = [], False
     for kind in integrations.KINDS:
-        e = bot(cfg, kind)
-        if not e or errors({'integrations': {kind: e}}):
-            continue
-        token = secretenv.get(e['bot_token_env'], env).strip()
-        if not token:
-            lines.append(f'{kind}: not read: {e["bot_token_env"]} is empty; set it with the bot token from the {kind} app settings')
-            continue
-        try:
-            msgs = fetch(kind, e, token, cursors.get(kind), opener)
-        except Exception as ex:  # any network or API failure: said, tried again next round
-            lines.append(f'{kind}: not read ({type(ex).__name__}); the next round tries again')
-            continue
-        if cursors.get(kind) is None:   # first round: start after what is there, never answer old history
-            cursors[kind], changed = msgs[-1][0] if msgs else now_cursor(kind, now), True
-            continue
-        owners = {str(i) for i in e['owner_ids']}
-        for mid, author, text in msgs:
-            cursors[kind], changed = mid, True
-            if author is None or str(author) not in owners or not text or len(text) > MAX_TEXT:
-                continue
-            try:
-                post(kind, e, token, reply_to(cfg, text, snap), opener)
-                lines.append(f'{kind}: answered message {mid}')
-            except Exception as ex:  # the reply failed: the message is not read again (no double answers)
-                lines.append(f'{kind}: the reply to {mid} was not sent ({type(ex).__name__})')
+        got, cursor = one(cfg, kind, cursors.get(kind), snap, env, opener, now)
+        lines += got
+        if cursor is not None:
+            cursors[kind], changed = cursor, True
     if changed:
         durable.dump_json(path, cursors)
     return lines

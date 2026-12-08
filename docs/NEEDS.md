@@ -125,3 +125,25 @@ whose automatic reading failed, stalled jobs, offline machines and down workers.
 one that clears and comes back is posted again. A post no service took is tried again next round. Items only to review
 (a branch ready) stay on the dashboard. Answers still come through the chat, the Needs card or
 `tutti needs answer`.
+
+### Answering from Slack and Discord
+
+A bot can also read one channel and answer there (t955, `tutti/chatbridge.py`):
+
+```yaml
+integrations:
+  slack:   {url_env: TUTTI_SLACK_WEBHOOK, bot_token_env: TUTTI_SLACK_BOT_TOKEN, channel: C0123456, owner_ids: [U0123456]}
+  discord: {bot_token_env: TUTTI_DISCORD_BOT_TOKEN, channel: '1234567890', owner_ids: ['987654321']}
+```
+
+The dashboard stays on the LAN or VPN: nothing calls in. Each round Tutti asks the service's own API over https, with
+the bot token (a secret, like the webhook URL), for the channel's new messages. It obeys only authors in `owner_ids`;
+bots, webhook posts, system messages and messages over 500 characters are skipped. Its first round starts after what the
+channel already holds, so old history is never answered. A message is one of:
+
+- `q3 retry` or `q3`: an answer to an open question, one of its options only. A free-text answer goes on the Needs card.
+- `status`, `needs`, `help`: read-only views of the dashboard's snapshot.
+
+Anything else gets the help text. No message ever reaches a shell or changes anything but the answered question.
+The Slack bot needs `channels:history` (or `groups:history`) and `chat:write`; the Discord bot needs to read and send
+messages in that channel, with the Message Content intent on.

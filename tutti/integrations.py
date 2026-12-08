@@ -27,7 +27,8 @@ def errors(cfg):
     for kind, e in sec.items():
         if kind not in KINDS:
             out.append(f'integrations.{kind} is not known: use one of {", ".join(KINDS)}')
-        elif not isinstance(e, dict) or not isinstance(e.get('url_env'), str) or not re.fullmatch(ENV_RX, e['url_env']):
+        elif not isinstance(e, dict) or (not e.get('bot_token_env') and not isinstance(e.get('url_env'), str)) or \
+                (e.get('url_env') is not None and not re.fullmatch(ENV_RX, str(e['url_env']))):
             out.append(f'integrations.{kind}.url_env must name an environment variable, e.g. TUTTI_{kind.upper()}_WEBHOOK')
     return out
 

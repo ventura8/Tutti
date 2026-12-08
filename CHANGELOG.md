@@ -10,6 +10,8 @@
 ### Added
 
 - Slack and Discord also get the Needs attention items that ask for action, each once while it lasts (t954, docs/NEEDS.md).
+- Answers and read-only commands from Slack and Discord: Tutti polls one channel with a bot token, obeys only the listed
+  owner ids, takes `q3 retry` (an option only) and `status`, `needs`, `help`; no public endpoint, no shell (t955, docs/NEEDS.md).
 - The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
   `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).
 - CLI workers run on another machine while this one is in use or in its quiet hours: `workers.<w>.away_machines` names

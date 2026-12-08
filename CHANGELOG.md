@@ -10,6 +10,11 @@
   never touched. `tutti follow-main setup` gives the services a dedicated checkout. The Machines card shows each service's
   version and commit, and why it is stale or its update failed, with the fix.
 
+- `tutti run`: when a target repository has no configured `projects.<name>.checks` (and no local `tutti.config.*` or matching
+  default checks), Tutti now auto-detects the repository's own check command in order (`scripts/check.sh`,
+  `scripts/ci/run-all-checks.sh`, `package.json` `check`/`test` via `npm run`, `pyproject.toml` with `pytest` via
+  `python -m pytest`, or `Makefile` `check`/`test` via `make`) and runs it in the run's worktree; explicit config still wins.
+
 ### Fixed
 
 - Security status reads open pull requests through the GitHub CLI and counts a missing code-scanning analysis as zero reports (t154).

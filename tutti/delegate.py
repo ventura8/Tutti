@@ -297,25 +297,91 @@ def repo_config_checks(cfg, top):
     return default_checks(theirs)[0], local
 
 
+def _read_text(path):
+    try:
+        with open(path, encoding='utf8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _script_check(top):
+    for rel in ('scripts/check.sh', 'scripts/ci/run-all-checks.sh'):
+        if os.path.isfile(os.path.join(top, rel)):
+            return [{'run': f'bash {rel}'}], f'detected ({rel})'
+    return None
+
+
+def _npm_script_check(scripts):
+    if not isinstance(scripts, dict):
+        return None
+    for name in ('check', 'test'):
+        cmd = scripts.get(name)
+        if isinstance(cmd, str) and cmd.strip():
+            return [{'run': f'npm run {name}'}], f'detected (package.json:{name})'
+    return None
+
+
+def _package_json_check(top):
+    raw = _read_text(os.path.join(top, 'package.json'))
+    if raw is None:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    return _npm_script_check(data.get('scripts') if isinstance(data, dict) else None)
+
+
+def _pyproject_check(top):
+    raw = _read_text(os.path.join(top, 'pyproject.toml'))
+    if raw and re.search(r'\bpytest\b', raw):
+        return [{'run': 'python -m pytest'}], 'detected (pyproject.toml)'
+    return None
+
+
+def _makefile_check(top):
+    raw = _read_text(os.path.join(top, 'Makefile'))
+    if not raw:
+        return None
+    for target in ('check', 'test'):
+        if re.search(rf'^{target}\s*:', raw, re.MULTILINE):
+            return [{'run': f'make {target}'}], f'detected (Makefile:{target})'
+    return None
+
+
+def detect_repo_checks(top):
+    """(checks, source) auto-detected from a repository's own check entrypoint, else None."""
+    for probe in (_script_check, _package_json_check, _pyproject_check, _makefile_check):
+        found = probe(top)
+        if found:
+            return found
+    return None
+
+
+def _fallback_checks(cfg, top, name, repo):
+    home = cfg['delegate'].get('project')
+    if home and name != home:
+        return detect_repo_checks(top) or (
+            [], (f'none for {name or repo}: the default checks are for {home} (delegate.project); give this repository its own '
+                 f'with projects.{name or "<name>"}.checks in the config'))
+    default, source = default_checks(cfg)
+    return (default, source) if default else (detect_repo_checks(top) or (default, source))
+
+
 def checks_for(cfg, repo):
     """(checks, where they come from) for a run in `repo`. A repository's checks belong to it, so the config's default
     checks never run on another project's code: the project's own `projects.<name>.checks`, else a tutti.config.* inside
     the target repository, else the default (delegate.checks or ship.checks) only when the repository is the one they are
-    for (`delegate.project`, or no delegate.project at all); otherwise none, and the report says how to give it some."""
+    for (`delegate.project`, or no delegate.project at all), else auto-detected from the repository itself."""
     from . import projects
     found = projects.identify(os.path.abspath(repo)) or {}
     name = projects.rename(cfg, found) if found else None
     own = (projects.configured(cfg).get(name) or {}).get('checks') if name else None
     if own is not None:
         return own, f'projects.{name}.checks'
-    theirs = repo_config_checks(cfg, found.get('folder') or os.path.abspath(repo))
-    if theirs:
-        return theirs
-    home = cfg['delegate'].get('project')
-    if home and name != home:
-        return [], (f'none for {name or repo}: the default checks are for {home} (delegate.project); give this repository its own '
-                    f'with projects.{name or "<name>"}.checks in the config')
-    return default_checks(cfg)
+    top = found.get('folder') or os.path.abspath(repo)
+    return repo_config_checks(cfg, top) or _fallback_checks(cfg, top, name, repo)
 
 
 def checks_note(chosen, source):

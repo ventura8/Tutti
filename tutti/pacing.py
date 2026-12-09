@@ -1,7 +1,10 @@
 """Usage pacing: spend every quota fully about an hour before its reset. Not earlier (work stalls), not later (quota is wasted)."""
 import calendar
+import functools
 import json
+import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 
 from . import durable
@@ -17,6 +20,19 @@ def tolerance(expected):
 
 
 def parse_time(s):
+    """ISO 8601 (see _parse_text). A text is parsed once per process: the dashboard compares the same few thousand reading
+    times hundreds of thousands of times a round (t958); a datetime is immutable, so sharing one is safe."""
+    if isinstance(s, str):
+        return _parse_text(s)
+    return _parse(s)
+
+
+@functools.lru_cache(maxsize=65536)
+def _parse_text(s):
+    return _parse(s)
+
+
+def _parse(s):
     """ISO 8601; a bare time is UTC. Accepts a trailing Z, an offset, `2026-01-31 10:00` and a stated IANA zone,
     `2026-01-31 10:00 Europe/Bucharest` (that zone's wall time, daylight saving included)."""
     if isinstance(s, datetime):
@@ -92,8 +108,45 @@ def pace(now, start, reset, used, lead_hours=1, share=1.0):
     return {'target': target, 'budget': budget, 'expected': expected, 'tolerance': band, 'verdict': verdict, 'action': action}
 
 
+_LOGS = {}   # path: {'id': (device, inode), 'offset': bytes parsed, 'entries': [...]} (t958)
+_LOGS_LOCK = threading.Lock()
+
+
 def read_log(path):
-    return durable.read_jsonl(path)   # a line torn by a power-off is skipped (tutti/durable.py)
+    """The usage log's readings; a line torn by a power-off is skipped (tutti/durable.py). Read incrementally (t958): only
+    the lines appended since the last call are parsed; a file replaced or cut (another inode, or shorter) is read anew.
+    Each call gets its own list (the entries are shared: callers only read them)."""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        _LOGS.pop(path, None)
+        return []
+    with _LOGS_LOCK:
+        seen = _LOGS.get(path)
+        if not seen or seen['id'] != (st.st_dev, st.st_ino) or st.st_size < seen['offset']:
+            seen = _LOGS[path] = {'id': (st.st_dev, st.st_ino), 'offset': 0, 'entries': []}
+        if st.st_size > seen['offset']:
+            with open(path, 'rb') as f:
+                f.seek(seen['offset'])
+                raw = f.read()
+            done = raw.rfind(b'\n') + 1   # only whole lines are kept; a line still being written is read next time
+            seen['entries'].extend(_lines(raw[:done]))
+            seen['offset'] += done
+            tail = _lines(raw[done:])   # a last line without its newline that already parses (read_jsonl keeps it too)
+        else:
+            tail = []
+        return seen['entries'] + tail
+
+
+def _lines(raw):
+    out = []
+    for line in raw.decode('utf8', errors='replace').splitlines():
+        if line.strip():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out
 
 
 def append_log(path, account, used, at, note='', resets=None, source=None, ref=None):

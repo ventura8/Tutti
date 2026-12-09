@@ -29,7 +29,7 @@ def task_items(cfg, tasks, last):
     for t in tasks:
         if t.get('status') != 'queued' or backlog.is_question(t):
             continue
-        steps = autopilot.candidates(cfg, t) if t['repo'] in autopilot.settings(cfg)['repos'] else []
+        steps = autopilot.view_candidates(cfg, t) if t['repo'] in autopilot.settings(cfg)['repos'] else []
         to = t.get('prefer') or (steps[0] if steps else 'no ladder step')
         out.append({**_project(cfg, config.project_of_repo(cfg, t['repo'])), 'kind': 'task', 'id': t['id'], 'title': t['title'][:160],
                     'size': t.get('size') or 'S', 'to': to, 'eta': 'unknown (may start next round)' if not waiting.get(t['id'])

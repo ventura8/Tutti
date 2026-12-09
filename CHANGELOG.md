@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last
+  read), each reading time is parsed once, the model servers' answers for the cards are reused for 15 s and refreshed
+  behind them, a scout's measured cost is worked out only when its files change, and a queued task's steps in the views
+  are reused for 30 s while the task is unchanged. A warm round on a real household went from about 1.7 s to 1.1 s.
+- `scripts/check.sh` installs ruff (pinned, with hashes, from requirements-dev.txt) on a machine without it, so a local
+  check runs the same lint as CI (t958).
+
 - `/api/state` answers in milliseconds instead of 4 to 8 s on a real household: the last assembled answer is served while
   one background thread assembles the next, and an admin's change still shows at once (t956).
 

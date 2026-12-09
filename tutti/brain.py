@@ -411,6 +411,9 @@ def summary(log, now, days=7):
 
 def view(cfg, now=None, ps_fn=None, yield_fn=None):
     """The dashboard card: the best free model now (one line) and the week's use."""
+    # the card reuses each server's answer for a few seconds (t958); a real pick asks it live
+    from . import local
+    ps_fn = ps_fn or (lambda w: local.ollama_cached(w['host'], '/api/ps'))
     name, machine, model, skipped, _p = best_free(cfg, 'other', ps_fn, yield_fn, preempt=False)
     if name:
         line = f"Tutti's own AI: {model} on {machine} (best free)"

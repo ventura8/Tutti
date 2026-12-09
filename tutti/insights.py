@@ -68,10 +68,19 @@ def causes(events, names, field):
     return Counter(str(e.get(field) or 'unknown') for e in events if e.get('kind') == 'feature' and e.get('name') in names)
 
 
-def summary(events, days=7, now=None):
-    """The report: totals, most used, slowest, most failing, wasted quota, stall and park causes, crashes, dashboard use."""
+def ignore_before(cfg):
+    """Events older than this are left out (t975); the file itself is never changed."""
+    from . import config
+    return str(((cfg or {}).get('telemetry') or {}).get('ignore_before') or config.IGNORE_BEFORE)
+
+
+def summary(events, days=7, now=None, ignore=''):
+    """The report: totals, most used, slowest, most failing, wasted quota, stall and park causes, crashes, dashboard use.
+    `ignore`: events before this ISO time are counted as ignored, not analysed (the leaked test events, t975)."""
     cutoff = since_iso(days, now)
     events = [e for e in events if str(e.get('ts', '')) >= cutoff]
+    kept = [e for e in events if str(e.get('ts', '')) >= ignore] if ignore else events
+    ignored, events = len(events) - len(kept), kept
     runs, fails, took = commands(events)
     slow = sorted(((n, median(v), p90(v), len(v)) for n, v in took.items() if v), key=lambda x: -x[1])
     failing = sorted(((n, fails[n], runs[n]) for n in fails), key=lambda x: (-x[1] / max(x[2], 1), -x[1]))
@@ -79,7 +88,7 @@ def summary(events, days=7, now=None):
                       for e in events if e.get('kind') == 'crash')
     panels = Counter(f'{e.get("name")}' + (f' {e["control"]}' if e.get('control') else '') for e in events if e.get('kind') == 'dashboard')
     return {
-        'days': days, 'events': len(events), 'commands': sum(runs.values()),
+        'days': days, 'events': len(events), 'commands': sum(runs.values()), 'ignored': ignored, 'ignored_before': ignore,
         'most_used': [{'name': n, 'runs': c} for n, c in runs.most_common(TOP)],
         'slowest': [{'name': n, 'median_s': round(m, 1), 'p90_s': round(p, 1), 'runs': k} for n, m, p, k in slow[:TOP]],
         'most_failing': [{'name': n, 'failed': f, 'runs': r} for n, f, r in failing[:TOP]],
@@ -95,6 +104,9 @@ def summary(events, days=7, now=None):
 def lines(s):
     """The report as text lines."""
     out = [f'Tutti telemetry, last {s["days"]} day(s): {s["events"]} event(s), {s["commands"]} command(s). Nothing here was sent.']
+    if s.get('ignored'):
+        out.append(f'Ignored {s["ignored"]} older event(s) recorded before {s["ignored_before"]} (telemetry.ignore_before: '
+                   'test events leaked into telemetry until then).')
 
     def block(title, rows, fmt):
         out.append(f'{title}:')

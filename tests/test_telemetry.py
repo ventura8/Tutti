@@ -478,6 +478,19 @@ class Wrapper(Base):
                   {'kind': 'command', 'name': 'test', 'action': '', 'rc': 3, 'outcome': 'failed', 'ts': '2099-01-01'}]
         self.assertEqual({f['name'] for f in insights.summary(events, now=None)['most_failing']}, {'test'})
 
+    def test_events_before_ignore_before_are_counted_not_analysed(self):
+        # t975: the test suite's fake crashes before #4268 must not file tasks again; the file is left as it is
+        old = {'kind': 'crash', 'name': 'ZeroDivisionError', 'ts': '2026-12-09T13:30:06+00:00'}
+        new = {'kind': 'command', 'name': 'run', 'action': '', 'rc': 0, 'seconds': 1, 'ts': '2026-12-09T15:00:00+00:00'}
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        s = insights.summary([old, new], 7, now=now, ignore=insights.ignore_before({}))
+        self.assertEqual((s['ignored'], s['events'], s['crashes']), (1, 1, []))
+        self.assertIn('Ignored 1 older event(s) recorded before 2026-12-09T13:44:18+00:00', '\n'.join(insights.lines(s)))
+        self.assertEqual(insights.summary([old], 7, now=now)['crashes'][0]['count'], 1)   # no cut-off: all analysed
+        self.assertEqual(insights.ignore_before({'telemetry': {'ignore_before': '2027-01-01'}}), '2027-01-01')
+        self.assertNotIn('Ignored', '\n'.join(insights.lines(insights.summary([new], 7, now=now, ignore='2026-01-01'))))
+
     def test_a_command_that_waits_by_design_is_never_slowest(self):
         # `tutti wait run` lasts as long as the run it waits for: its p90 of 1620 s filed a "reduce its latency" task (t883)
         def ev(name, action, s):

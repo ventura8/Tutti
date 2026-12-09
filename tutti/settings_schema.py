@@ -490,6 +490,8 @@ FIELDS = {
                               setup='tutti telemetry setup'),
     'telemetry.endpoint': field('Own collector', 'Your own collector instead of Sentry.', 'text'),
     'telemetry.environment': field('Environment tag', 'Sentry\'s environment tag.', 'text'),
+    'telemetry.ignore_before': field('Ignore events before', 'Insights skip older events (ISO time; test events leaked until '
+                                     'then). The events file is not changed.', 'text'),
     'self_improve.enabled': field('Self-improvement', 'Crashes and insights become tasks, pull requests and releases.', 'switch'),
     'self_improve.every_hours': field(LOOK_EVERY, 'How often it looks for new crashes and insights.', **HRS),
     'self_improve.max_new_per_day': field('New tasks a day', 'At most this many.', 'number', min=0),

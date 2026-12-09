@@ -79,7 +79,7 @@ def save_self_improve(collector, raw):
     return 200, {'ok': True, 'enabled': data['enabled']}
 
 
-def cached_insights(folder, days=7):
+def cached_insights(folder, days=7, ignore=''):
     """The Insights summary, read again only when the events file changed (the page polls every few seconds)."""
     path = os.path.join(folder, telemetry.EVENTS)
     try:
@@ -89,7 +89,7 @@ def cached_insights(folder, days=7):
     hit = _cache.get(folder)
     if hit and hit[0] == stamp and time.time() - hit[1] < 300:
         return hit[2]
-    s = insights.summary(telemetry.read_events(folder, insights.since_iso(days)), days)
+    s = insights.summary(telemetry.read_events(folder, insights.since_iso(days)), days, ignore=ignore)
     _cache[folder] = (stamp, time.time(), s)
     return s
 
@@ -100,7 +100,7 @@ def view(cfg):
     st.pop('folder', None)
     st['events'] = os.path.basename(st['events'])
     from . import aiassist
-    summary = cached_insights(folder)
+    summary = cached_insights(folder, ignore=insights.ignore_before(cfg))
     return {'status': st, 'insights': summary, 'self_improve': selfimprove.lane(cfg), 'ai_assist': aiassist.view(cfg, summary)}
 
 

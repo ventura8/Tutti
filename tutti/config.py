@@ -22,6 +22,9 @@ ANDROID_DEFAULTS = {'port': 8022, 'slots': 1, 'min_free_gb': 2, 'lock_prefix': '
 OLLAMA_SCHEME = 'http'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, 'tutti.config.example.yaml')
+# Insights skip events older than this: the test suite's fake crashes leaked into real telemetry until #4268 (t334, t975)
+IGNORE_BEFORE = '2026-12-09T13:44:18+00:00'
+
 DEFAULTS = {
     'project': {'worktrees': '.', 'state': '~/.local/state/tutti'},
     'machines': {},
@@ -93,7 +96,7 @@ DEFAULTS = {
     # telemetry: crash reports and usage statistics (docs/TELEMETRY.md); recorded locally always, sent only with consent.
     # sentry_dsn: prefer $TUTTI_SENTRY_DSN or ~/.config/tutti/telemetry.env (`tutti telemetry setup`); endpoint: your own
     # collector instead of Sentry; environment: Sentry's environment tag
-    'telemetry': {'sentry_dsn': '', 'endpoint': '', 'environment': 'production'},
+    'telemetry': {'sentry_dsn': '', 'endpoint': '', 'environment': 'production', 'ignore_before': IGNORE_BEFORE},
     # self_improve: crashes and insights become autopilot tasks, PRs and (where a project allows) merges and patch releases;
     # home: the project Tutti's own fixes go to (docs/TELEMETRY.md, *Self-improvement*); auto_accept: a Sentry or scout triage
     # task joins the queue by itself, no `tutti backlog accept` (still the 3-a-day cap and the dedupe)

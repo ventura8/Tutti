@@ -219,7 +219,7 @@ def cmd(cfg, a):
     if a.action == 'setup':
         return setup(folder)
     if a.action == 'report':
-        s = insights.summary(telemetry.read_events(folder), a.days)
+        s = insights.summary(telemetry.read_events(folder), a.days, ignore=insights.ignore_before(cfg))
         print(json.dumps(s, indent=1) if a.json else '\n'.join(insights.lines(s)))
         return 0
     if a.action == 'send':

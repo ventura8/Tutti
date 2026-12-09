@@ -229,7 +229,7 @@ def analyse(cfg, now):
     if now - float(st.get('last_analysis') or 0) < float(s['every_hours']) * 3600:
         return []
     folder = telemetry.folder_of(config.state_dir(cfg))
-    summary = insights.summary(telemetry.read_events(folder), 7)
+    summary = insights.summary(telemetry.read_events(folder), 7, ignore=insights.ignore_before(cfg))
     added = add_candidates(cfg, candidates(summary, s['min_count']), 'insight', now)
     st = read_state(cfg)
     st['last_analysis'] = now

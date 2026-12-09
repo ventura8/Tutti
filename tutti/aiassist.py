@@ -580,7 +580,8 @@ def tick(cfg, now=None, ask=None, store=None):
     events = decisions(cfg, ask, now)
     if now - float(st.get('last_round') or 0) < float(settings(cfg)['every_hours']) * 3600:
         return events
-    summary = insights.summary(telemetry.read_events(telemetry.folder_of(config.state_dir(cfg))), 7)
+    summary = insights.summary(telemetry.read_events(telemetry.folder_of(config.state_dir(cfg))), 7,
+                               ignore=insights.ignore_before(cfg))
     lines, ai_tunes, skipped = self_analysis(cfg, summary, now, ask) if summary['events'] else ([], [], 'no telemetry yet')
     if ask is ask_local:   # an injected ask (a test, a caller) never reaches the real models below
         from . import brain, triage

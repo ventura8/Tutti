@@ -96,6 +96,10 @@ last send problem.
 
 ## The report
 
+Events older than `telemetry.ignore_before` (default `2026-12-09T13:44:18+00:00`, when #4268 stopped the test suite's
+fake crashes from landing in the real file) are left out of the report, the dashboard's insights, self-improvement and
+AI assist; the report says how many it ignored. The events file itself is never changed.
+
 `tutti telemetry report [--days 7] [--json]` and the dashboard's **Insights** card read only the local events: the most
 used commands, the slowest (median and p90; commands that wait or serve by design, `wait`, `dashboard`, `mcp`, `tunnel`
 and `quiet wait`, are left out), the most failing, quota wasted on failed autopilot attempts and delegated runs

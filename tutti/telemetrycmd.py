@@ -16,6 +16,10 @@ QUESTION = ('Tutti can send anonymous crash reports and usage statistics (comman
             'recorded on this computer either way. Send them? [y/N] ')
 # Exit codes that are answers, not failures: 124/125 a wait's timeout or stall, 130 an interrupt.
 NOT_FAILURES = (0, 124, 125, 130)
+# Exit codes that answer a question rather than report Tutti failing: `quiet status` exits 1 when nobody is at the computer,
+# `quiet wait` 1 when it timed out, `test` 1 when the tested command itself failed (Tutti's own refusals are 2 and 3).
+# Counted as failures they filed "fails 5 of 5 runs" self-improvement tasks for working commands (t927, t932).
+ANSWERS = {'quiet': (1,), 'test': (1,)}
 
 
 def split_argv(argv):
@@ -137,7 +141,7 @@ def finish(folder, cfg, name, action, words, rc, outcome, seconds):
         return
     rc = rc if isinstance(rc, int) else 0
     if outcome == 'ok' and rc not in (0, None):
-        outcome = 'failed'
+        outcome = 'answer' if rc in ANSWERS.get(name, ()) else 'failed'
     telemetry.record('command', name or 'none', action=action, flags=flag_names(words), seconds=round(seconds, 3), rc=rc,
                      outcome=outcome)
     if outcome == 'failed' and rc not in NOT_FAILURES:

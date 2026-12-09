@@ -97,6 +97,10 @@ works while their own computer is off. Each action is a card with Undo and goes 
 admin-set limits, and pausing stays with admins. Like a chat IDE it has a model, effort and mode picker (Autonomous, Ask
 before acting, Plan review), @-mentions, slash commands, branches and a context meter. See [CHAT.md](CHAT.md).
 
+Asked for a delegated run that has no report yet, the Chat checks again on its own for up to two minutes. The check is kept
+in `<state>/chat-follow/<run id>.json` (one small file per run, mode 600, removed when the report arrives or the check
+gives up), so a dashboard restart resumes it and adds the outcome to the same conversation.
+
 ## New code
 
 The dashboard reads its pages (`tutti/web`) from disk on every request, but its Python code only when it starts. So when

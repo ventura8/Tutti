@@ -436,6 +436,7 @@ class Collector:
         from . import intake
         if not os.environ.get('TUTTI_NO_DAEMONS'):
             intake.refresh_in_background(self.cfg)   # Work outside Tutti: git read off the snapshot's path
+            chatrun.resume_follows(self)   # chat checks for a run's report that a restart cut short (t438)
         needs.backfill_in_background(self.cfg)   # tasks parked before the queue existed get their question (docs/NEEDS.md)
 
     def snapshot(self):

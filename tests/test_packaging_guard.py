@@ -1,5 +1,6 @@
 """The source preflight refuses accidental unsafe build inputs without assuming Git exists."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -156,7 +157,10 @@ class PackagingGuard(unittest.TestCase):
         if not (source / '.git').exists() or not shutil.which('git'):
             self.skipTest('Git or repository metadata is unavailable')
         result = subprocess.run(['git', 'ls-files', '-z'], cwd=source, capture_output=True, check=True)
-        tracked = {p for p in result.stdout.decode().split('\0') if p}
+        # changelog.d/ fragments (one per pull request, removed at release) are not shipped and not listed, so two pull
+        # requests never conflict on the allowlist for them (t964); its README is listed like any file
+        tracked = {p for p in result.stdout.decode().split('\0')
+                   if p and not (re.fullmatch(r'changelog\.d/[^/]+\.md', p) and p != 'changelog.d/README.md')}
         allowed = set((source / 'SDIST_ALLOWLIST').read_text(encoding='ascii').splitlines())
         self.assertEqual(allowed, tracked, 'update SDIST_ALLOWLIST and MANIFEST.in when tracked source paths change')
 

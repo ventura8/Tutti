@@ -16,7 +16,8 @@ GH = [{'number': 11, 'title': 'fix: the open items of 0.1.8/0.1.9 (0.1.10)', 'ur
 
 
 class ReleaseScriptTest(unittest.TestCase):
-    def run_release(self, merge_sha, parent=None, reject_push=False, advance_main=False, changelog='# Changelog\n'):
+    def run_release(self, merge_sha, parent=None, reject_push=False, advance_main=False, changelog='# Changelog\n',
+                    fragments=None):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, 'scripts'))
             os.makedirs(os.path.join(root, 'bin'))
@@ -29,13 +30,19 @@ class ReleaseScriptTest(unittest.TestCase):
                                   ('package.json', '{"version": "0.1.0"}\n'), ('CHANGELOG.md', changelog)):
                 with open(os.path.join(template, name), 'w', encoding='utf8') as f:
                     f.write(content)
+            os.makedirs(os.path.join(template, 'changelog.d'))
+            for name, content in {'README.md': '# fragments\n', **(fragments or {})}.items():
+                with open(os.path.join(template, 'changelog.d', name), 'w', encoding='utf8') as f:
+                    f.write(content)
             with open(os.path.join(template, 'scripts', 'release-assets.sh'), 'w', encoding='utf8') as f:
                 f.write('#!/bin/bash\ntouch "$2/asset"\n')
             git = '''#!/bin/bash
 printf 'git %s\\n' "$*" >> "$RELEASE_TEST_LOG"
 if [[ "$1" = '-C' ]]; then shift 2; fi
 if [[ "$1" = 'push' && "$*" = *'--force-with-lease='* && "$RELEASE_TEST_REJECT" = 1 ]]; then exit 1; fi
-if [[ "$1" = 'commit' ]]; then cat CHANGELOG.md >> "$RELEASE_TEST_LOG"; fi
+if [[ "$1" = 'commit' ]]; then cat CHANGELOG.md >> "$RELEASE_TEST_LOG"; ls changelog.d | sed 's/^/left: /' >> "$RELEASE_TEST_LOG"; fi
+if [[ "$1" = 'ls-tree' ]]; then ls "$RELEASE_TEST_TEMPLATE/changelog.d" | sed 's|^|changelog.d/|'; exit; fi
+if [[ "$1" = 'show' && "$2" = *:changelog.d/* ]]; then cat "$RELEASE_TEST_TEMPLATE/changelog.d/${2##*/}"; exit; fi
 if [[ "$1" = 'show' && "$2" = *:CHANGELOG.md ]]; then cat "$RELEASE_TEST_TEMPLATE/CHANGELOG.md"; exit; fi
 case "$1 $2" in
   'tag --list') echo v0.1.0;;
@@ -116,6 +123,25 @@ if [[ "$1 $2" = 'pr view' ]]; then printf '%s\\n' "$RELEASE_TEST_MERGE"; fi
         self.assertNotIn('## Unreleased', commands)
         self.assertIn('## 0.1.1 (', commands)
         self.assertIn('## 0.1.0\n\n- Old fix', commands)
+
+    def test_fragments_are_compiled_into_the_release_by_section_and_removed(self):
+        log = '# Changelog\n\n## Unreleased\n\n### Fixed\n\n- Old-style fix\n\n## 0.1.0\n\n- Old\n'
+        frags = {'t2-b.md': '### Fixed\n\n- Fragment fix (t2)\n', 't1-a.md': '### Added\n\n- New thing (t1)\n',
+                 't3-c.md': '### Security\n\n- Safer (t3)\n\n### Fixed\n\n- Second fix (t3)\n'}
+        result, commands = self.run_release('b' * 40, changelog=log, fragments=frags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('## 0.1.1 (', commands)
+        self.assertIn('### Added\n\n- New thing (t1)\n\n### Fixed\n\n- Old-style fix\n- Fragment fix (t2)\n- Second fix (t3)'
+                      '\n\n### Security\n\n- Safer (t3)\n\n## 0.1.0', commands)
+        self.assertNotIn('## Unreleased', commands)
+        self.assertIn('left: README.md', commands)
+        self.assertNotIn('left: t1-a.md', commands)
+
+    def test_a_fragment_without_a_section_line_stops_the_release(self):
+        result, commands = self.run_release('b' * 40, fragments={'t9-x.md': '- no section\n'})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('changelog.d/t9-x.md must start with', result.stderr)
+        self.assertNotIn('git worktree add', commands)
 
     def test_release_refuses_duplicate_unreleased_sections(self):
         log = '# Changelog\n\n## Unreleased\n\n- A\n\n## [Unreleased]\n\n- B\n'

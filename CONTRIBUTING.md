@@ -5,7 +5,8 @@ Thank you for helping. Tutti is small on purpose; changes that keep it small are
 1. **Start from a problem.** Add a row to `docs/FEEDBACK.md` (or open an issue once the repository is public): what
    you ran, what happened, what you expected.
 2. **Keep it general.** No real hostnames, names, paths or accounts; examples use `*.example`. No secrets.
-3. **Make the change** with a test for the good case and a bad one, and update the docs it touches and `CHANGELOG.md`.
+3. **Make the change** with a test for the good case and a bad one, and update the docs it touches; the
+   changelog entry goes in its own file `changelog.d/<task>-<slug>.md`, not in `CHANGELOG.md` (`changelog.d/README.md`).
 4. **Run the checks:** `bash scripts/check.sh` (needs `shellcheck`, Python 3.10+ and `pip install -r requirements-dev.txt`).
 5. **Commit** with a Conventional Commit message (`feat(test): ...`, `fix(usage): ...`, `docs: ...`).
 

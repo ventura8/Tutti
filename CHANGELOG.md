@@ -1,5 +1,7 @@
 # Changelog
 
+New entries go in `changelog.d/` (one file per change, see `changelog.d/README.md`); each release compiles them here.
+
 ## Unreleased
 
 ### Changed

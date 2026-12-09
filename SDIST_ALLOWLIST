@@ -130,6 +130,7 @@ tests/test_brain_more.py
 tests/test_browser.py
 tests/test_chat.py
 tests/test_chat_restart_guard.py
+tests/test_chatfollow.py
 tests/test_check_browser_install.py
 tests/test_check_cache.py
 tests/test_check_changelog.py
@@ -330,6 +331,7 @@ tutti/calls.py
 tutti/castroles.py
 tutti/chat.py
 tutti/chatctl.py
+tutti/chatfollow.py
 tutti/chatrun.py
 tutti/claudeusage.py
 tutti/claudework.py

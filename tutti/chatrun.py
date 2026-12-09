@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
 
-from . import auth, chat, chatctl, config, controls, decisions, mcpserver, readers, state, workers
+from . import auth, chat, chatctl, chatfollow, config, controls, decisions, mcpserver, readers, state, workers
 
 MODEL_TIMEOUT = 120      # seconds a model may take to start answering
 CLI_TIMEOUT = 180        # seconds a CLI worker may take for a whole answer
@@ -401,6 +401,17 @@ def follow_missing_report(cfg, call, job, result, runner=None):
             f'no report for run {run_id} ' not in (text or '') or not os.path.isfile(delegate.paths(cfg, run_id)['log'])):
         return result
     job.emit('note', text='The run has no report yet. Checking automatically until it arrives or this check times out.')
+    # kept on disk so a dashboard restart resumes the check (t438)
+    folder = config.state_dir(cfg)
+    chatfollow.begin(folder, run_id, job.sub, job.cid, time.time() + STATUS_WAIT_SECONDS)
+    try:
+        return poll_report(cfg, call, job, run_id, runner)
+    finally:
+        chatfollow.end(folder, run_id)
+
+
+def poll_report(cfg, call, job, run_id, runner=None):
+    from . import delegate
     deadline = time.monotonic() + STATUS_WAIT_SECONDS
     while not job.cancel.is_set():
         remaining = deadline - time.monotonic()
@@ -1467,6 +1478,12 @@ def own_machine(collector, user):
     rt = _auth_runtime(collector)
     rec = rt.users.get(user.get('sub')) if rt is not None else None
     return (rec or {}).get('main_machine')
+
+
+def resume_follows(collector):
+    """Checks for a run's report that a dashboard restart cut short, resumed (t438)."""
+    eng = engine_of(collector)
+    return chatfollow.resume(collector.cfg, eng.folder, eng.store)
 
 
 def engine_of(collector):

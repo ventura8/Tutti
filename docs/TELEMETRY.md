@@ -53,7 +53,7 @@ stored as `<other>`, so a task, a prompt or a path can never pass as a value.
 ## What is never collected
 
 Prompts, task titles and text, briefs, code, diffs, file contents, the source line of a stack frame, local variables,
-arguments and option values, paths under your home folder (replaced with `~`), host names (this computer's, every
+arguments and option values, paths under your home folder wherever it is ($HOME now and at start, and your account's home; replaced with `~`), host names (this computer's, every
 machine's `host` and `user` from the config, and any name that looks like a domain: `<host>`), IP addresses, e-mail
 addresses and `user@host`, URLs (`<url>`), tokens and keys (GitHub, OpenAI/Anthropic-style `sk-`, AWS, Google, JWTs,
 `Bearer ...`, `password=`/`token=`/`key=` values, private key blocks, long hex and base64 runs), and anything a message

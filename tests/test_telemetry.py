@@ -111,6 +111,22 @@ class Scrubbing(Base):
         self.assert_clean(out)
         self.assertIn('~/Projects', out)
 
+    def test_an_unusual_home_is_removed_wherever_it_is(self):
+        # t974: with HOME=/tmp/hcm-home (a container's) nothing matched /home/<user>, so the path leaked
+        for odd in ('/tmp/hcm-home', '/srv/odd-home/'):
+            with mock.patch.dict(os.environ, {'HOME': odd}):
+                out = scrub.text(f'failed at {odd.rstrip("/")}/Projects/secret-app/main.py')
+            self.assertEqual(out, 'failed at ~/Projects/secret-app/main.py')
+
+    def test_the_home_at_start_and_the_accounts_home_are_removed_after_home_changes(self):
+        with mock.patch.object(scrub, 'STARTUP_HOME', '/tmp/start-home'), \
+                mock.patch.object(scrub, 'account_home', return_value='/var/lib/acct'):
+            out = scrub.text('a /tmp/start-home/x and /var/lib/acct/y')
+        self.assertEqual(out, 'a ~/x and ~/y')
+
+    def test_an_explicit_empty_home_still_turns_home_scrubbing_off(self):
+        self.assertEqual(scrub.homes(''), [])
+
     def test_quoted_fragments_are_what_the_user_typed_and_go(self):
         out = scrub.text('no task "fix the login of Maria" in \'my private repo\' or `rm -rf x`')
         self.assertNotIn('Maria', out)

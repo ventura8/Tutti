@@ -61,10 +61,24 @@ def fields(data, limit=24):
     return out
 
 
+def account_home():
+    """The account's home folder from the password database, or '' (no pwd module, an unknown uid)."""
+    try:
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except (ImportError, KeyError, AttributeError):
+        return ''
+
+
+STARTUP_HOME = os.path.expanduser('~')   # HOME when Tutti started: a later change of $HOME must not let the old one through
+
+
 def homes(home=None):
-    """This user's home folder, in every spelling a message may carry it."""
-    home = home if home is not None else os.path.expanduser('~')
-    return [h for h in {home, os.path.realpath(home) if home else ''} if h and h != '/']
+    """This user's home folder, in every spelling a message may carry it. With no `home`: $HOME now, $HOME at start and the
+    account's home, wherever they are (/tmp/hcm-home, /srv/x, not only /home/<user>, which HOME_RX already catches; t974)."""
+    found = [home] if home is not None else [os.path.expanduser('~'), STARTUP_HOME, account_home()]
+    out = {x for h in found if h for x in (h.rstrip('/') or '/', os.path.realpath(h))}
+    return [h for h in out if h and h != '/']
 
 
 SECRET_RULES = RULES[:7]   # keys, Bearer/Basic, name=value secrets, sk-/ghp_-style tokens, JWTs: nothing else changes

@@ -483,6 +483,8 @@ def outcome(r):
     """The report's first line: PASSED, or FAILED and why, so a run that changed nothing never reads as a success."""
     if r.get('error'):
         return f'FAILED: the run stopped before its checks: {r["error"]}'
+    if r['worker_rc'] == workers.TIMEOUT_RC:
+        return 'FAILED: the worker ran past its time limit (workers.<name>.max_minutes) and was stopped'
     if r['worker_rc'] != 0:
         return f'FAILED: the worker exited {r["worker_rc"]}'
     if r['denied']:
@@ -794,6 +796,8 @@ def log_run(cfg, worker, account, rc, run_id=None, lines=(), now=None):
     entry = {'at': at, 'worker': worker, 'account': account, 'rc': rc, 'id': run_id,
              'credits': readers.credits_in(lines) or None,
              'tokens_in': t_in or None, 'tokens_out': t_out or None, 'tokens': total or None}
+    if rc == workers.TIMEOUT_RC and any(workers.TIMEOUT_WORDS in str(x) for x in lines[-3:]):
+        entry['reason'] = 'timeout'   # stopped at workers.<name>.max_minutes (t934)
     with open(os.path.join(config.state_dir(cfg), RUN_LOG), 'a', encoding='utf8') as f:
         f.write(json.dumps(entry) + '\n')
     return entry

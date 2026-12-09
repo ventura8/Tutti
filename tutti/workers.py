@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.request
 
 from . import awayrun, config, inuse, readers
@@ -292,14 +293,78 @@ def run(cfg, name, task, files=(), cwd=None, out=None, extra=(), log=None, reads
             out.flush()
             return MISSING_RC, [line]
         with started as p:
+            limit = Deadline(p, max_minutes(worker))
             try:
                 stopped = pass_through(p, out, kept, watch, tap)
             except KeyboardInterrupt:   # its own session gets no Ctrl-C from the terminal: it is ended with us
                 stop_tree(p)
                 raise
             finally:
+                limit.cancel()
                 readers.note_usage(cfg, name, tap)
+    if limit.expired:
+        line = timeout_line(name, limit.minutes)
+        out.write(line + '\n')
+        out.flush()
+        return TIMEOUT_RC, [*kept, line]
     return (COMPACT_RC if stopped else p.returncode), list(kept)
+
+
+TIMEOUT_RC = 124   # timeout(1)'s code: the run hit workers.<name>.max_minutes and was stopped
+MAX_MINUTES = 90   # a worker run's wall-clock limit unless workers.<name>.max_minutes says otherwise; 0 turns it off
+TIMEOUT_WORDS = 'tutti: the worker ran past its time limit'
+
+
+def max_minutes(worker):
+    """The run's wall-clock limit in minutes (workers.<name>.max_minutes, default MAX_MINUTES); 0 or less: none."""
+    try:
+        return float(worker.get('max_minutes', MAX_MINUTES))
+    except (TypeError, ValueError):
+        return float(MAX_MINUTES)
+
+
+def timeout_line(name, minutes):
+    return (f'{TIMEOUT_WORDS}: stopped after {minutes:g} min (workers.{name}.max_minutes) with everything it started; '
+            'the attempt counts as failed: split the task, or raise the limit if this work needs longer')
+
+
+class Deadline:
+    """A hard wall-clock limit on one worker process (t934: one run held its agent and quota for 94 minutes). On expiry
+    its whole process group gets SIGTERM, then SIGKILL after TERM_WAIT, so a hung CLI and its children end and the output
+    loop sees the pipe close."""
+
+    def __init__(self, p, minutes, timer=threading.Timer):
+        self.p, self.minutes, self.expired = p, minutes, False
+        self.timer = timer(minutes * 60, self.fire) if minutes > 0 else None
+        if self.timer:
+            self.timer.daemon = True
+            self.timer.start()
+
+    def fire(self):
+        if self.p.poll() is not None:
+            return
+        self.expired = True
+        stop_tree(self.p)
+        try:
+            self.p.wait(timeout=TERM_WAIT)
+        except subprocess.TimeoutExpired:   # it ignored SIGTERM
+            kill_tree(self.p)
+
+    def cancel(self):
+        if self.timer:
+            self.timer.cancel()
+
+
+def kill_tree(p):
+    """SIGKILL to the process group (Windows: the tree, as stop_tree)."""
+    if os.name == 'nt':
+        stop_tree(p)
+        return
+    import signal
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except OSError:
+        p.kill()
 
 
 MISSING_RC = 127   # the shell's "command not found"

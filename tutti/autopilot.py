@@ -1276,7 +1276,7 @@ def normalise_tail(text):
 # HTTP 429 Too Many Requests is a limit; a bare "429" in a test or assertion is not (aiassist.LIMIT_429)
 WORKER_LIMIT = re.compile(r'quota (?:reached|exceeded|exhausted)|usage limit|resource[_ ]exhausted|rate[ -]?limit|'
                           r'HTTP[ /]?429\b|429 Too Many Requests', re.I)
-WORKER_TIMEOUT = re.compile(r'print timeout|timed? ?out after|the turn still in progress', re.I)
+WORKER_TIMEOUT = re.compile(r'print timeout|timed? ?out after|the turn still in progress|ran past its time limit', re.I)
 WORKER_SIDE = ('the worker hit its usage limit', 'the worker ran out of time', 'the worker\'s CLI refused a command',
                'the worker exited')
 # an account's usage limit is the account's state, not the task's: its room says when it may take work again, so a step that

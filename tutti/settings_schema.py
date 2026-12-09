@@ -143,6 +143,8 @@ FIELDS = {
     'workers.*.opt_in': field('Opt-in', 'Off until you turn it on, without costing money.', 'switch', default=False),
     'workers.*.host': field('Server', 'The model server, host:port.', 'text'),
     'workers.*.model': field('Model', 'The model\'s name on the server.', 'text'),
+    'workers.*.max_minutes': field('Time limit', 'A run is stopped after this long and counts as a failed attempt; 0: no limit.',
+                                   'number', unit='min', min=0, default=90),
     'workers.*.threads': field('Threads', 'CPU threads the model may use.', 'number', min=1),
     'workers.*.num_ctx': field('Context', 'The model\'s context window.', 'number', unit='tokens', min=512),
     'workers.*.context_tokens': field('Context window', 'Used by autocompact when the worker does not say.', 'number', unit='tokens',

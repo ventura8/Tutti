@@ -13,6 +13,8 @@ if [ -z "$base" ] && [ -n "${GITHUB_BASE_REF:-}" ]; then
 	fi
 fi
 if [ -z "$base" ]; then
+	# a stale origin/main would count main's own later CHANGELOG.md changes as this branch's: refresh it when the network allows
+	git fetch -q origin main 2> /dev/null || true
 	base="$(git merge-base HEAD origin/main 2> /dev/null || true)"
 fi
 if [ -z "$base" ]; then

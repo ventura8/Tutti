@@ -1288,11 +1288,12 @@ QUOTA_SIDE = ('the worker hit its usage limit',)
 # named as such instead of "ended without a report" (t965, folds t871/t875)
 NOT_WORK_TREE = 'the start folder is not a git work tree'
 NOT_WORK_TREE_RX = re.compile(r'is not inside a git work tree: cd into|is not a git work tree on this machine')   # Tutti's own words
-ENV_SIDE = (*QUOTA_SIDE, 'the worker\'s CLI refused a command', 'the run ended without a report', NOT_WORK_TREE)
+WORKER_MISSING = 'the worker could not start on this machine'   # its program or start folder is missing (t431)
+ENV_SIDE = (*QUOTA_SIDE, 'the worker\'s CLI refused a command', 'the run ended without a report', NOT_WORK_TREE, WORKER_MISSING)
 # a short, stable reason code for logs and telemetry: never the task's text
 REASONS = (('the worker hit its usage limit', 'usage_limit'), (NOT_WORK_TREE, 'not_work_tree'),
            ('the run ended without a report', 'no_report'), ('the worker\'s CLI refused a command', 'cli_refused'),
-           ('the worker ran out of time', 'timeout'), ('the worker exited', 'worker_exited'),
+           ('the worker ran out of time', 'timeout'), (WORKER_MISSING, 'worker_missing'), ('the worker exited', 'worker_exited'),
            ('the worker changed nothing', 'changed_nothing'), ('check `', 'check_failed'))
 
 
@@ -1317,6 +1318,8 @@ def worker_output(run_tail, lines=6):
 def worker_words(rc, run_tail):
     """Why a worker exited non-zero, from its own last lines: its usage limit, its time limit, or the exit code alone."""
     own = worker_output(run_tail)
+    if 'tutti: the worker could not start' in own:   # workers.MISSING_WORDS: the machine, not the task (t431)
+        return WORKER_MISSING
     if WORKER_LIMIT.search(own):
         return 'the worker hit its usage limit'
     if WORKER_TIMEOUT.search(own):

@@ -282,17 +282,36 @@ def run(cfg, name, task, files=(), cwd=None, out=None, extra=(), log=None, reads
         finally:
             readers.note_usage(cfg, name, tap)
     # the use lock: `tutti update` never replaces the program while this run uses it (tutti/inuse.py)
-    with inuse.using(config.state_dir(cfg), argv[0]), \
-            subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, errors='replace', bufsize=1, env=env, start_new_session=os.name != 'nt') as p:
+    with inuse.using(config.state_dir(cfg), argv[0]):
         try:
-            stopped = pass_through(p, out, kept, watch, tap)
-        except KeyboardInterrupt:   # its own session gets no Ctrl-C from the terminal: it is ended with us
-            stop_tree(p)
-            raise
-        finally:
-            readers.note_usage(cfg, name, tap)
+            started = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, errors='replace', bufsize=1, env=env, start_new_session=os.name != 'nt')
+        except FileNotFoundError:   # a missing program or folder is the machine's state, said plainly, never a crash (t431)
+            line = missing_line(name, argv[0], cwd)
+            out.write(line + '\n')
+            out.flush()
+            return MISSING_RC, [line]
+        with started as p:
+            try:
+                stopped = pass_through(p, out, kept, watch, tap)
+            except KeyboardInterrupt:   # its own session gets no Ctrl-C from the terminal: it is ended with us
+                stop_tree(p)
+                raise
+            finally:
+                readers.note_usage(cfg, name, tap)
     return (COMPACT_RC if stopped else p.returncode), list(kept)
+
+
+MISSING_RC = 127   # the shell's "command not found"
+MISSING_WORDS = 'tutti: the worker could not start'
+
+
+def missing_line(name, program, cwd):
+    """Why a worker's program could not be started: its start folder is gone, or the program is not installed here."""
+    if cwd and not os.path.isdir(cwd):
+        return f'{MISSING_WORDS}: its start folder {cwd} does not exist on this machine (nothing was changed)'
+    return (f'{MISSING_WORDS}: its program `{os.path.basename(str(program))}` is not installed on this machine or not on PATH: '
+            f'install it, or set workers.{name}.command to its full path')
 
 
 def pass_through(p, out, kept, watch, tap=None):

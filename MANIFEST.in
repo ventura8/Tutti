@@ -236,6 +236,7 @@ include tests/test_rolematrix.py
 include tests/test_roles.py
 include tests/test_roundcpu.py
 include tests/test_routing.py
+include tests/test_run_delegated.py
 include tests/test_run_result.py
 include tests/test_runner_suite.py
 include tests/test_scout_service_env.py

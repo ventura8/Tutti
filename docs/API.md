@@ -458,33 +458,34 @@ Needs: admin role (changes something).
 
 ### `lease_claim`
 
-Lease a machine or an Android device for a task before using it, so no one else takes it and the use is linked to the task.
+Lease a machine, an Android device or a browser for a task before using it, so no one else takes it and the use is linked to the task. Browser agents hold kind browser, name chrome, before driving Chrome.
 
 Needs: admin role (changes something).
 
 | Parameter | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `kind` | string | yes | machine or device; one of: machine, device. |
-| `name` | string | yes | its name (see machines / devices) |
+| `kind` | string | yes | machine, device or browser; one of: machine, device, browser. |
+| `name` | string | yes | its name (see machines / devices; a browser: chrome) |
 | `who` | string | yes | this session's name |
 | `task` | string | yes | the backlog task id it is for |
-| `minutes` | integer | no | how long (default 120) |
+| `minutes` | integer | no | how long (default 120; a browser 30) |
+| `wait` | integer | no | seconds to wait while another session holds it (default 0) |
 
 ### `lease_release`
 
-Release a machine or device lease when done with it.
+Release a machine, device or browser lease when done with it.
 
 Needs: admin role (changes something).
 
 | Parameter | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `kind` | string | yes | machine or device; one of: machine, device. |
+| `kind` | string | yes | machine, device or browser; one of: machine, device, browser. |
 | `name` | string | yes | its name |
 | `who` | string | yes | the session that leased it |
 
 ### `leases`
 
-The machine and device leases sessions hold, with their tasks.
+The machine, device and browser leases sessions hold, with their tasks.
 
 Needs: any role (read-only).
 
@@ -1746,20 +1747,22 @@ usage: tutti backlog [-h] [--who WHO] [--scope PATH] [--check CHECK] [--size {S,
 
 ### `tutti lease`
 
-a session's lease on a machine or a device for a task (docs/INTAKE.md): claim, release, list
+a session's lease on a machine, a device or a browser for a task (docs/INTAKE.md): claim, release, list; `tutti lease claim chrome` is the browser lease browser agents hold
 
 ```text
-usage: tutti lease [-h] [--who WHO] [--task TASK] [--minutes MINUTES] [{claim,release,list}] [{machine,device}] [name]
+usage: tutti lease [-h] [--who WHO] [--task TASK] [--minutes MINUTES] [--wait WAIT]
+                   [{claim,release,list}] [{machine,device,browser,chrome}] [name]
 ```
 
 | Argument | What it does | Default |
 | --- | --- | --- |
 | `action {claim,release,list}` |  | `list` |
-| `kind {machine,device}` |  |  |
+| `kind {machine,device,browser,chrome}` |  |  |
 | `name` |  |  |
 | `--who` | the session (default $TUTTI_SESSION) |  |
 | `--task` | claim: the backlog task it is for (t123); without one it shows as work outside Tutti |  |
-| `--minutes` | claim: how long (default 120) | `120` |
+| `--minutes` | claim: how long (default 120; a browser 30, so a crashed agent frees it soon) |  |
+| `--wait` | claim: wait up to this many seconds for another session's lease to end (a browser queue); 0 refuses at once | `0` |
 
 ### `tutti intake`
 

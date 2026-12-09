@@ -17,8 +17,11 @@ except ImportError:   # Windows: no flock
     fcntl = None
 
 LEASES = 'session-leases.json'
-KINDS = ('machine', 'device')
+KINDS = ('machine', 'device', 'browser')
 DEFAULT_MINUTES = 120
+# A browser (Chrome) is one shared screen: one agent drives it at a time (t978). Its lease is short, so a crashed agent frees it soon.
+BROWSER_MINUTES = 30
+BROWSER_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,31}$')
 WINDOW_HOURS = 24          # how far back the guard looks
 CACHE_SECONDS = 300        # git is read at most this often for the dashboard
 TASK_RX = re.compile(r'\b(t\d{1,6})\b')
@@ -83,6 +86,8 @@ def lease_key(kind, name):
 
 
 def known(cfg, kind, name):
+    if kind == 'browser':   # not in the config: any short name (chrome, chrome-nuc); one lease per name
+        return bool(BROWSER_NAME.match(name or ''))
     section = cfg.get('machines' if kind == 'machine' else 'devices') or {}
     return name in section
 
@@ -119,7 +124,12 @@ def lease_lines(data, now):
     for v in sorted(data.values(), key=lambda x: x['at']):
         state = 'expired' if v['until'] <= now else f'until {time.strftime("%H:%M", time.localtime(v["until"]))}'
         rows.append(f'{v["kind"]:8} {v["name"]:16} {v["who"]:24} {v.get("task") or "(no task)":8} {state}')
-    return '\n'.join(rows) or 'no leases: tutti lease claim device|machine <name> --who <session> --task <id>'
+    return '\n'.join(rows) or 'no leases: tutti lease claim device|machine|browser <name> --who <session> --task <id>'
+
+
+def held_by_other(data, kind, name, who, now):
+    held = data.get(lease_key(kind, name))
+    return held if held and held['who'] != who and held['until'] > now else None
 
 
 # ---- the intake guard: work outside Tutti

@@ -152,6 +152,40 @@ class Leases(Base):
         with self.assertRaises(intake.IntakeError):
             intake.claim({}, 'machine', 'x', '', '', 5, T0)
 
+    def test_chrome_is_a_short_browser_lease_one_agent_at_a_time(self):
+        cfg = self.cfg()
+        self.assertEqual(self.cli(cfg, 'lease', 'claim', 'chrome', '--who', 'a', '--task', 't1'), 0)
+        held = intake.read_leases(cfg)['browser:chrome']
+        self.assertEqual(held['until'] - held['at'], intake.BROWSER_MINUTES * 60)
+        self.assertEqual(self.cli(cfg, 'lease', 'claim', 'browser', 'chrome', '--who', 'b', '--task', 't2'), 2)
+        self.assertEqual(self.cli(cfg, 'lease', 'claim', 'browser', 'Bad Name!', '--who', 'b'), 2)
+        self.assertEqual(self.cli(cfg, 'lease', 'release', 'chrome', '--who', 'a'), 0)
+        self.assertEqual(self.cli(cfg, 'lease', 'claim', 'chrome', '--who', 'b', '--task', 't2'), 0)
+
+    def test_an_expired_browser_lease_frees_itself(self):
+        data = {}
+        intake.claim(data, 'browser', 'chrome', 'a', 't1', 1, T0)
+        self.assertTrue(intake.held_by_other(data, 'browser', 'chrome', 'b', T0 + 30))
+        self.assertIsNone(intake.held_by_other(data, 'browser', 'chrome', 'b', T0 + 61))
+        self.assertIsNone(intake.held_by_other(data, 'browser', 'chrome', 'a', T0 + 30))
+        intake.claim(data, 'browser', 'chrome', 'b', 't2', 30, T0 + 61)
+        self.assertEqual(data['browser:chrome']['who'], 'b')
+
+    def test_wait_queues_until_the_other_lease_ends_or_the_wait_runs_out(self):
+        cfg = self.cfg()
+        self.cli(cfg, 'lease', 'claim', 'chrome', '--who', 'a', '--task', 't1', '--minutes', '1')
+        start = intake.read_leases(cfg)['browser:chrome']['at']
+        clock = iter([start + 30, start + 61])
+        a = mock.Mock(kind='browser', name='chrome', wait=120.0)
+        a.name = 'chrome'
+        sleeps = []
+        self.assertEqual(cli.wait_for_lease(cfg, a, 'b', start, sleep=sleeps.append, clock=lambda: next(clock)), start + 61)
+        self.assertEqual(len(sleeps), 2)
+        a.wait = 10.0
+        sleeps.clear()
+        cli.wait_for_lease(cfg, a, 'b', start, sleep=sleeps.append, clock=lambda: start + 11)
+        self.assertEqual(len(sleeps), 1)
+
     def test_a_device_lease_also_claims_the_device(self):
         cfg = self.cfg()
         cfg['devices'] = {'phone': {'machine': 'nuc', 'serial': 's1'}}
@@ -230,14 +264,17 @@ class Mcp(Base):
                            ('backlog_release', {'id': 't1', 'who': 's'}), ('backlog_complete', {'id': 't1'}),
                            ('lease_claim', {'kind': 'machine', 'name': 'nuc', 'who': 's', 'task': 't1'}),
                            ('lease_release', {'kind': 'machine', 'name': 'nuc', 'who': 's'}), ('leases', {}),
+                           ('lease_claim', {'kind': 'browser', 'name': 'chrome', 'who': 's', 'task': 't1', 'minutes': 20, 'wait': 9999}),
                            ('usage_report', {'account': 'claude', 'percent': '42'}),
                            ('ask_owner', {'task': 't1', 'question': 'Which?', 'options': ['a', 'b']}),
                            ('claude_task', {'repo': 'app', 'task': 'look'}), ('outside_work', {})):
             err, _ = mcpserver.call(cfg, name, args, 'admin', runner=runner)
             self.assertFalse(err, name)
         self.assertEqual(calls[0], ['backlog', '--who', 's', 'claim', 't1'])
-        self.assertEqual(calls[8], ['needs', '--option=a', '--option=b', '--', 'ask', 't1', 'Which?'])
-        self.assertEqual(calls[9], ['run', '--repo', 'app', '--size', 'S', '--', 'claude', 'look'])
+        self.assertEqual(calls[7], [
+                         'lease', '--who', 's', '--task', 't1', '--minutes', '20', '--wait', '600', 'claim', 'browser', 'chrome'])
+        self.assertEqual(calls[9], ['needs', '--option=a', '--option=b', '--', 'ask', 't1', 'Which?'])
+        self.assertEqual(calls[10], ['run', '--repo', 'app', '--size', 'S', '--', 'claude', 'look'])
         for argv in calls:   # every mapped command parses
             cli.parser().parse_args(argv)
 

@@ -48,3 +48,7 @@ python3 bin/tutti --config tutti.config.example.yaml config
   is at this computer or memory is short, so run it on another machine (`tutti test --on …`) or `tutti quiet wait`. Do not
   start heavy work here with `tutti quiet --` while a person is present (it is refused); `--force` is only for a true
   must-run-here job and is still SIGSTOP'd until they leave (docs/ARCHITECTURE.md, *Quiet mode*).
+- **Browser.** Chrome is one shared screen: before driving it (claude-in-chrome, chrome-devtools) hold the browser lease
+  `tutti lease claim chrome --who <session> --task <id> --wait 300` (MCP `lease_claim` kind `browser`, name `chrome`) and
+  `tutti lease release chrome --who <session>` when done. It lasts 30 minutes unless `--minutes` says more, so a crashed
+  agent frees it; `--wait` queues behind the session that holds it (docs/INTAKE.md).

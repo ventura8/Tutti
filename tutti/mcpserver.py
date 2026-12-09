@@ -117,16 +117,19 @@ TOOLS = [
          'force_reason says why it is closed over their claim (kept on the task).',
          {'id': _s('the task id'), 'who': _s('this session\'s name (default: the name this session claimed the task under)'),
           'force_reason': _s('only to close another session\'s claimed task: why')}, required=('id',), mutating=True),
-    tool('lease_claim', 'Lease a machine or an Android device for a task before using it, so no one else takes it and the use '
-         'is linked to the task.',
-         {'kind': _s('machine or device', enum=['machine', 'device']), 'name': _s('its name (see machines / devices)'),
+    tool('lease_claim', 'Lease a machine, an Android device or a browser for a task before using it, so no one else takes it and '
+         'the use is linked to the task. Browser agents hold kind browser, name chrome, before driving Chrome.',
+         {'kind': _s('machine, device or browser', enum=['machine', 'device', 'browser']),
+          'name': _s('its name (see machines / devices; a browser: chrome)'),
           'who': _s('this session\'s name'), 'task': _s('the backlog task id it is for'),
-          'minutes': {'type': 'integer', 'description': 'how long (default 120)'}},
+          'minutes': {'type': 'integer', 'description': 'how long (default 120; a browser 30)'},
+          'wait': {'type': 'integer', 'description': 'seconds to wait while another session holds it (default 0)'}},
          required=('kind', 'name', 'who', 'task'), mutating=True),
-    tool('lease_release', 'Release a machine or device lease when done with it.',
-         {'kind': _s('machine or device', enum=['machine', 'device']), 'name': _s('its name'), 'who': _s('the session that leased it')},
+    tool('lease_release', 'Release a machine, device or browser lease when done with it.',
+         {'kind': _s('machine, device or browser', enum=['machine', 'device', 'browser']), 'name': _s('its name'),
+          'who': _s('the session that leased it')},
          required=('kind', 'name', 'who'), mutating=True),
-    tool('leases', 'The machine and device leases sessions hold, with their tasks.'),
+    tool('leases', 'The machine, device and browser leases sessions hold, with their tasks.'),
     tool('usage_report', 'Report a usage reading you saw for an account (its usage page or /usage): the pacing uses it.',
          {'account': _s('the account name (see usage)'), 'percent': _s('used percent of the window, e.g. 42')},
          required=('account', 'percent'), mutating=True),
@@ -201,8 +204,9 @@ def argv_of(name, a):
         'backlog_complete': lambda: (['backlog'] + (['--who', a['who']] if a.get('who') else [])
                                      + (['--force', f'--reason={a["force_reason"]}'] if a.get('force_reason') else [])
                                      + ['done', a['id']]),
-        'lease_claim': lambda: ['lease', '--who', a['who'], '--task', a['task'], '--minutes', str(int(a.get('minutes') or 120)),
-                                'claim', a['kind'], a['name']],
+        'lease_claim': lambda: (['lease', '--who', a['who'], '--task', a['task']]
+                                + (['--minutes', str(int(a['minutes']))] if a.get('minutes') else [])
+                                + (['--wait', str(min(int(a['wait']), 600))] if a.get('wait') else []) + ['claim', a['kind'], a['name']]),
         'lease_release': lambda: ['lease', '--who', a['who'], 'release', a['kind'], a['name']],
         'leases': lambda: ['lease', 'list'],
         'usage_report': lambda: ['usage', 'log', a['account'], str(a['percent'])],

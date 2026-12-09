@@ -271,7 +271,7 @@ def lease_script(device, claim, minutes, who):
     """A lease for a requester outside Tutti's runs (`tutti devices claim`): refused while someone else uses the device;
     else the claim file (its end time inside), the prep (the device's own values saved once), the screen woken and kept
     awake for as long as a claim lasts, and the address the requester's adb connects to (`ADDR=<ip:port>`). `claim` is a
-    shell word (remote.home_path); every other value is quoted here. The check and the claim write hold an exclusive lock file (take_lock), so
+    shell word (remote.home_path); every other value is quoted here. The check and the claim write hold a lock file (take_lock), so
     two requesters cannot both win; one keep-awake loop per device (its pid in `awake.pid` beside the users folder), and
     when the last claim runs out the loop releases the device itself (restore_script), without waiting for a release."""
     from . import adbpair, procs

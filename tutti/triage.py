@@ -158,7 +158,7 @@ def draft_missing(cfg, ask=None):
         return []
     with scouts.locked(cfg) as data:
         for r in data['requests']:
-            if r['id'] in drafted:
+            if isinstance(r, dict) and r.get('id') in drafted:   # other feeders' entries may be junk or carry no id (t855)
                 store_draft(r, *drafted[r['id']])
     return [f'{rid} Sentry report: {len(lines)} task line(s) drafted by {who}, held for approval'
             for rid, (lines, who) in drafted.items() if who]

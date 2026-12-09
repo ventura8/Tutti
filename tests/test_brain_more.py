@@ -125,5 +125,16 @@ class Drafting(unittest.TestCase):
         self.assertEqual(triage.draft_missing(self.cfg, ask=lambda *a: 1 / 0), [])
 
 
+    def test_malformed_requests_beside_a_drafted_one_do_not_crash_the_store(self):
+        # t855: the store loop read r['id'] of every entry, so a junk entry or one without an id crashed the round
+        # once a real report had been drafted
+        with scouts.locked(self.cfg) as data:
+            data['requests'] += ['junk', {'kind': 'patch', 'fed': True}, None]
+        self.report()
+        drafted = 'TUTTI-TASK: guard the parser || sentry: ABC-1'
+        ev = triage.draft_missing(self.cfg, ask=lambda c, p, purpose: (drafted, 'pc-local'))
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(scouts.load(self.cfg)['requests'][:3], ['junk', {'kind': 'patch', 'fed': True}, None])
+
 if __name__ == '__main__':
     unittest.main()

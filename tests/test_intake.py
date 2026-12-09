@@ -84,9 +84,32 @@ class Sessions(Base):
             data['tasks'][1]['status'] = 'needs-person'
         self.assertEqual(self.cli(cfg, 'backlog', 'claim', 't2', '--who', 'a'), 2)   # answer it first
         self.assertEqual(self.cli(cfg, 'backlog', 'note', 't1'), 2)   # no --note
-        self.cli(cfg, 'backlog', 'done', 't1')
+        self.cli(cfg, 'backlog', 'done', 't1', '--who', 'a')
         self.assertEqual(self.cli(cfg, 'backlog', 'claim', 't1', '--who', 'a'), 2)   # not open
         self.assertEqual(self.cli(cfg, 'backlog', 'release', 't1', '--who', 'a'), 2)   # not claimed
+
+    def test_done_over_another_sessions_claim_needs_force_and_a_reason(self):
+        cfg = self.cfg()
+        self.cli(cfg, 'backlog', 'add', 'app', 'Fix it')
+        self.cli(cfg, 'backlog', 'claim', 't1', '--who', 'a')
+        with mock.patch.dict(os.environ, {'TUTTI_SESSION': ''}):
+            self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1'), 2)   # no --who
+        self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1', '--who', 'b'), 2)
+        self.assertEqual(self.cli(cfg, 'backlog', 'rm', 't1', '--who', 'b'), 2)
+        self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1', '--who', 'b', '--force'), 2)   # no reason
+        self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1', '--who', 'b', '--force', '--reason', ' '), 2)
+        self.assertEqual(self.task(cfg)['status'], 'claimed')
+        self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1', '--who', 'b', '--force', '--reason', 'duplicate of t9'), 0)
+        t = self.task(cfg)
+        self.assertEqual(t['status'], 'done')
+        self.assertIn("closed (done) by b over a's claim: duplicate of t9", t['notes'])
+
+    def test_the_claimer_closes_its_own_task(self):
+        cfg = self.cfg()
+        self.cli(cfg, 'backlog', 'add', 'app', 'Fix it')
+        self.cli(cfg, 'backlog', 'claim', 't1', '--who', 'a')
+        self.assertEqual(self.cli(cfg, 'backlog', 'done', 't1', '--who', 'a'), 0)
+        self.assertEqual(self.task(cfg)['status'], 'done')
 
     def test_ask_owner_parks_the_task_and_the_answer_gives_it_back_to_the_session(self):
         cfg = self.cfg()
@@ -216,6 +239,20 @@ class Mcp(Base):
         self.assertEqual(calls[9], ['run', '--repo', 'app', '--size', 'S', '--', 'claude', 'look'])
         for argv in calls:   # every mapped command parses
             cli.parser().parse_args(argv)
+
+    def test_backlog_complete_passes_who_and_a_force_reason(self):
+        cfg, calls = self.cfg(), []
+
+        def runner(path, args):
+            calls.append(args)
+            return 0, 'ok'
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't1', 'who': 's'}, 'admin', runner=runner)
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't1', 'who': 's', 'force_reason': 'dup of t9'}, 'admin', runner=runner)
+        self.assertEqual(calls, [['backlog', '--who', 's', 'done', 't1'],
+                                 ['backlog', '--who', 's', '--force', '--reason=dup of t9', 'done', 't1']])
+        for argv in calls:
+            a = cli.parser().parse_args(argv)
+        self.assertEqual((a.force, a.reason), (True, 'dup of t9'))
 
     def test_a_viewer_cannot_claim_and_an_option_like_id_is_refused(self):
         cfg = self.cfg()

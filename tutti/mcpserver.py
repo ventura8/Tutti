@@ -110,8 +110,10 @@ TOOLS = [
          {'id': _s('the task id'), 'note': _s('what was done or what is next')}, required=('id', 'note'), mutating=True),
     tool('backlog_release', 'Give a claimed task back to the queue (the autopilot may then run it).',
          {'id': _s('the task id'), 'who': _s('the session that claimed it')}, required=('id', 'who'), mutating=True),
-    tool('backlog_complete', 'Mark a task done (merged or otherwise finished).', {'id': _s('the task id')}, required=('id',),
-         mutating=True),
+    tool('backlog_complete', 'Mark a task done (merged or otherwise finished). A task another session claimed is refused unless '
+         'force_reason says why it is closed over their claim (kept on the task).',
+         {'id': _s('the task id'), 'who': _s('this session\'s name'),
+          'force_reason': _s('only to close another session\'s claimed task: why')}, required=('id',), mutating=True),
     tool('lease_claim', 'Lease a machine or an Android device for a task before using it, so no one else takes it and the use '
          'is linked to the task.',
          {'kind': _s('machine or device', enum=['machine', 'device']), 'name': _s('its name (see machines / devices)'),
@@ -192,7 +194,9 @@ def argv_of(name, a):
         'backlog_claim': lambda: ['backlog', '--who', a['who'], 'claim', a['id']],
         'backlog_update': lambda: ['backlog', f'--note={a["note"]}', 'note', a['id']],
         'backlog_release': lambda: ['backlog', '--who', a['who'], 'release', a['id']],
-        'backlog_complete': lambda: ['backlog', 'done', a['id']],
+        'backlog_complete': lambda: (['backlog'] + (['--who', a['who']] if a.get('who') else [])
+                                     + (['--force', f'--reason={a["force_reason"]}'] if a.get('force_reason') else [])
+                                     + ['done', a['id']]),
         'lease_claim': lambda: ['lease', '--who', a['who'], '--task', a['task'], '--minutes', str(int(a.get('minutes') or 120)),
                                 'claim', a['kind'], a['name']],
         'lease_release': lambda: ['lease', '--who', a['who'], 'release', a['kind'], a['name']],

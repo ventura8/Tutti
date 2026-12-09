@@ -1641,8 +1641,25 @@ def task_change(task, a):
     elif a.action == 'retry':
         task.update(status='queued', parked=None)
     else:
+        foreign_close(task, a)
         task.update(status='dropped' if a.action == 'rm' else 'done', closed_at=time.time())
     print(f'{task["id"]}: {task["status"]}' + keep_notes(task, a))
+
+
+def foreign_close(task, a):
+    """done/rm of a task another session has claimed is refused (t963): that session may still be working on it. --force
+    with --reason closes it anyway; the reason, who closed it and whose claim it was are kept on the task and logged."""
+    who = a.who or os.environ.get('TUTTI_SESSION') or ''
+    owner = task.get('claimed_by')
+    if task['status'] != 'claimed' or not owner or owner == who:
+        return
+    reason = (getattr(a, 'reason', None) or '').strip()
+    if not getattr(a, 'force', False) or not reason:
+        raise backlog.BacklogError(f'{task["id"]} is claimed by {owner}, not {who or "(no --who)"}: ask them to close or release '
+                                   f'it, or close it over their claim with --force --reason "<why>" (the reason is kept on the task)')
+    line = f'closed ({a.action}) by {who or "(no --who)"} over {owner}\'s claim: {reason}'
+    task['notes'] = [*task.get('notes', []), line]
+    print(f'tutti: {task["id"]}: {line}', file=sys.stderr)
 
 
 def keep_notes(task, a):
@@ -2442,6 +2459,8 @@ def parser():
     s.add_argument('--on', help='link: the tasks it depends on, comma-separated ("" clears) (t243)')
     s.add_argument('--with', dest='together', help='link: the tasks that go together with it, comma-separated ("" clears)')
     s.add_argument('--merged-into', help='link: the task it was folded into ("" clears)')
+    s.add_argument('--force', action='store_true', help='done, rm: close a task another session has claimed (needs --reason)')
+    s.add_argument('--reason', help='done, rm with --force: why it is closed over the other session\'s claim (kept on the task)')
     s = add('lease', cmd_lease, 'a session\'s lease on a machine or a device for a task (docs/INTAKE.md): claim, release, list')
     s.add_argument('action', nargs='?', default='list', choices=['claim', 'release', 'list'])
     s.add_argument('kind', nargs='?', choices=['machine', 'device'])

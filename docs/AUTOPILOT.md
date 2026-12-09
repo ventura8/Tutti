@@ -130,6 +130,13 @@ A failed attempt goes back to the queue; it is never dropped and never retried b
   availability, pacing and the retry backoff (capped at 30 minutes) still determine when a step can be tried again; this
   does not repair a persistent worker failure. A bare `429` in an assertion or a test name is
   not a usage limit.
+- **A start folder that is not a git work tree is named, not "without a report"** (t965). When the task's repository has no
+  git work tree on this machine, the attempt is not started: the task stays queued with `not started on <step>: <why>` on
+  it (the dashboard shows it), and telemetry counts `autopilot.not_started` with `reason=not_work_tree` (or
+  `spawn_failed`). When a run on another machine is refused by `tutti run` for the same reason, its failure reads
+  `the start folder is not a git work tree: <path>` and is **environment** (not counted, never parks the task). Every
+  failed attempt's telemetry carries a `reason` code: `usage_limit`, `not_work_tree`, `no_report`, `cli_refused`,
+  `timeout`, `worker_exited`, `changed_nothing`, `check_failed` or `other`.
 - **The same failure twice stops it from burning quota.** Twice in a row on one step: that step is not given the task
   again (when no step is left, it is parked). Twice in a row on different workers, for a failure that is not the
   worker's own (its limit, its time, a refused tool, any other exit): the task or its check is the problem, and it is

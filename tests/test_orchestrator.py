@@ -312,6 +312,22 @@ class DelegateTest(unittest.TestCase):
         with open(delegate.paths(cfg, '1700000000-1')['report'], encoding='utf8') as f:
             self.assertIn('FAILED: the run stopped before its checks: ShipError: no worktree: disk full', f.read())
 
+    def test_an_early_failure_report_is_bound_to_its_attempt(self):
+        """t965: the failure report of a run refused before its worker carries the attempt's identity, so the autopilot
+        classifies it instead of holding it."""
+        cfg = self.cfg([])
+        refused = ship.ShipError('/w is not inside a git work tree: cd into the worktree you want to ship (nothing was changed)')
+        with mock.patch.dict(os.environ, {'TUTTI_RUN_IDENTITY': 'a' * 32}), \
+                mock.patch.object(delegate, 'tree_for', side_effect=refused):
+            with self.assertRaises(ship.ShipError):
+                self.run_task(cfg, run_id='1700000000-2')
+        self.assertEqual(delegate.load_report(cfg, '1700000000-2')['run_identity'], 'a' * 32)
+        with mock.patch.dict(os.environ, {'TUTTI_RUN_IDENTITY': 'not-an-identity'}), \
+                mock.patch.object(delegate, 'tree_for', side_effect=refused):
+            with self.assertRaises(ship.ShipError):
+                self.run_task(cfg, run_id='1700000000-3')
+        self.assertNotIn('run_identity', delegate.load_report(cfg, '1700000000-3'))
+
     def test_a_run_that_finishes_has_no_error_in_its_report(self):
         r = self.run_task(self.cfg([]), checks=False)
         self.assertNotIn('error', delegate.load_report(self.cfg([]), r['id']))

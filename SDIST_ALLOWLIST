@@ -105,6 +105,7 @@ tests/run.py
 tests/test_a11y_js.py
 tests/test_absence.py
 tests/test_accelerators.py
+tests/test_accent.py
 tests/test_agentsview.py
 tests/test_agy_guide_reads.py
 tests/test_aiassist.py
@@ -288,6 +289,7 @@ tests/tmpdirs.py
 tutti.config.example.yaml
 tutti/__init__.py
 tutti/accelerators.py
+tutti/accent.py
 tutti/adbhost.py
 tutti/adbpair.py
 tutti/agentsview.py

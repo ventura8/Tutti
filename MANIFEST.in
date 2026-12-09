@@ -106,6 +106,7 @@ include tests/run.py
 include tests/test_a11y_js.py
 include tests/test_absence.py
 include tests/test_accelerators.py
+include tests/test_accent.py
 include tests/test_agentsview.py
 include tests/test_agy_guide_reads.py
 include tests/test_aiassist.py
@@ -289,6 +290,7 @@ include tests/tmpdirs.py
 include tutti.config.example.yaml
 include tutti/__init__.py
 include tutti/accelerators.py
+include tutti/accent.py
 include tutti/adbhost.py
 include tutti/adbpair.py
 include tutti/agentsview.py

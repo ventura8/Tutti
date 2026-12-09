@@ -135,6 +135,7 @@ include tests/test_check_browser_install.py
 include tests/test_check_cache.py
 include tests/test_check_changelog.py
 include tests/test_cli_argv.py
+include tests/test_cli_missing.py
 include tests/test_codewatch.py
 include tests/test_computer_use.py
 include tests/test_conduct.py

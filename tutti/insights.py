@@ -37,7 +37,7 @@ def commands(events):
             continue
         n = command_name(e)
         runs[n] += 1
-        if e.get('outcome') in FAILED or (isinstance(e.get('rc'), int) and e['rc'] not in (0, None)):
+        if e.get('outcome') in FAILED or (e.get('outcome') != 'answer' and isinstance(e.get('rc'), int) and e['rc'] not in (0, None)):
             fails[n] += 1
         if isinstance(e.get('seconds'), (int, float)):
             took[n].append(e['seconds'])

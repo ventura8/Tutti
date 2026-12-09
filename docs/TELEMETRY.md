@@ -25,7 +25,8 @@ stored as `<other>`, so a task, a prompt or a path can never pass as a value.
 
 - **Commands**: the command and its fixed action (`backlog add`, `telemetry on`), the *names* of the options given
   (`--bg`, `--repo`, never their values), the duration, the exit code and the outcome (ok, failed, usage, interrupted,
-  crash).
+  crash, or answer: an exit code that answers a question, such as `quiet status` 1 for nobody here or `test` 1 for the
+  tested command failing; Insights never counts it as a failure).
 - **Features**: routing decisions (`routing.choice`: routed, `--on` or a device; the machine's *kind*: ssh, local, wsl,
   android; queued or not), test and device runs (outcome, minutes, how many inputs and fetches), delegated runs
   (`run.delegated`: the worker's tool, `claude`, `cursor`, `agy`, ... or `other`, outcome, minutes, checks), the autopilot

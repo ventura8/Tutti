@@ -427,6 +427,18 @@ class Wrapper(Base):
         self.assertEqual(ev['flags'], ['--poll', '--timeout'])   # --config is a global option, read before the command
         self.assertNotIn('secret-name', json.dumps(telemetry.read_events(self.folder)))
 
+    def test_an_answering_exit_is_not_a_failure(self):
+        # `quiet status` exits 1 for "nobody here" and `test` 1 when the tested command failed: answers, not Tutti failing.
+        # Counted as failures they filed "tutti quiet <other> fails 5 of 5 runs" tasks for working commands (t927, t932)
+        for name, rc, outcome in (('quiet', 1, 'answer'), ('test', 1, 'answer'), ('test', 3, 'failed'), ('wait', 1, 'failed')):
+            with self.subTest(name=name, rc=rc):
+                telemetrycmd.run(lambda _argv, rc=rc: rc, ['--config', '/nonexistent.yaml', name, 'x'], env=self.env)
+                ev = [e for e in telemetry.read_events(telemetry._ctx['folder']) if e['kind'] == 'command'][-1]
+                self.assertEqual((ev['name'], ev['outcome']), (name, outcome))
+        events = [{'kind': 'command', 'name': 'quiet', 'action': '', 'rc': 1, 'outcome': 'answer', 'ts': '2099-01-01'},
+                  {'kind': 'command', 'name': 'test', 'action': '', 'rc': 3, 'outcome': 'failed', 'ts': '2099-01-01'}]
+        self.assertEqual({f['name'] for f in insights.summary(events, now=None)['most_failing']}, {'test'})
+
     def test_a_crash_is_captured_and_raised_again(self):
         def boom(_argv):
             raise ZeroDivisionError('x')

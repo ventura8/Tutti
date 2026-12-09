@@ -1,10 +1,30 @@
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 from tutti import config, deploykeys
+
+FAKE_KEYGEN = '''#!/bin/sh
+# a stand-in for ssh-keygen: the test must not depend on the host having openssh-client (a check image may lack it)
+while [ $# -gt 1 ]; do [ "$1" = -f ] && f=$2; shift; done
+[ -e "$f" ] && exec cat "$f"
+key=$(date +%N | sha256sum | tr -dc A-Za-z0-9 | head -c 43)
+printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI%s tutti\\n' "$key" > "$f"
+'''
+
+
+def fake_keygen(home):
+    """A folder holding a fake ssh-keygen: generates a key file once (-f), then prints it (-y)."""
+    folder = os.path.join(home, 'bin')
+    os.makedirs(folder)
+    path = os.path.join(folder, 'ssh-keygen')
+    with open(path, 'w', encoding='utf8') as f:
+        f.write(FAKE_KEYGEN)
+    os.chmod(path, stat.S_IRWXU)
+    return folder
 
 
 class RepositoryKeys(unittest.TestCase):
@@ -27,7 +47,8 @@ class RepositoryKeys(unittest.TestCase):
         machine = {'transport': 'local'}
         alias = 'tutti-deploy-test'
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {'HOME': home, 'GIT_CONFIG_NOSYSTEM': '1',
-                                                                           'GIT_CONFIG_GLOBAL': os.path.join(home, '.gitconfig')}):
+                                                                           'GIT_CONFIG_GLOBAL': os.path.join(home, '.gitconfig'),
+                                                                           'PATH': fake_keygen(home) + os.pathsep + os.environ['PATH']}):
             public = deploykeys.public_key(machine, alias)
             for _ in range(2):
                 deploykeys.route(machine, 'example/app', alias)
@@ -36,6 +57,12 @@ class RepositoryKeys(unittest.TestCase):
                 url = origin + 'example/app.git'
                 result = subprocess.run(['git', 'ls-remote', '--get-url', url], cwd=home, capture_output=True, text=True, check=True)
                 self.assertEqual(result.stdout.strip(), f'git@{alias}:example/app.git')
+
+    def test_a_failing_tool_is_named_in_the_error(self):
+        failed = subprocess.CompletedProcess([], 127, '', 'bash: line 9: ssh-keygen: command not found\n')
+        with patch.object(deploykeys.remote, 'sh', return_value=failed), \
+                self.assertRaisesRegex(ValueError, r'exit 127: .*ssh-keygen: command not found'):
+            deploykeys.public_key({'transport': 'local'}, 'tutti-deploy-test')
 
     def test_writable_key_requires_owner_action(self):
         client = Mock()

@@ -102,7 +102,7 @@ def target_facts(cfg):
     """What the target line needs from the autopilot: tasks queued, why runs wait, fill_room, the parallel limit."""
     from . import autopilot, backlog, fill
     try:
-        tasks = backlog.load(cfg)['tasks']
+        tasks = backlog.load_shared(cfg)['tasks']
         st = autopilot.read_state(cfg)
     except (OSError, ValueError, KeyError):
         return {}
@@ -527,7 +527,27 @@ JOB_TITLES = {'quiet': 'quiet run', 'ship': 'ship check', 'files': 'file transfe
               'device': 'device run'}
 
 
+_ENDED = {}   # log path: (its files' stamps, the job) of a job that has its result (t960)
+
+
 def log_job(path, kind, now, stall, is_alive):
+    """One job from its log. An ended job (its .rc written) is read again only when one of its files changed (t960): a
+    household keeps thousands of finished logs, read every round; only its idle time follows the clock."""
+    stamp = (kind, mtime(path), mtime(path + '.rc'), mtime(path + '.progress'), mtime(path + '.handoff'))
+    hit = _ENDED.get(path)
+    if hit and hit[0] == stamp and stamp[2] is not None:
+        job = dict(hit[1])
+        job['idle_seconds'] = round(now - hit[2]) if hit[2] else None
+        return job
+    job, updated = _log_job(path, kind, now, stall, is_alive)
+    if job['rc'] is not None and stamp[2] is not None:
+        if len(_ENDED) > 20000:
+            _ENDED.clear()
+        _ENDED[path] = (stamp, job, updated)
+    return dict(job)
+
+
+def _log_job(path, kind, now, stall, is_alive):
     m = LOG_NAME.match(os.path.basename(path))
     started, pid = (int(m.group(1)), int(m.group(2))) if m else (None, None)
     pid = read_rc(path + '.pid') or pid   # a background run names its own process (the starter's pid is in the name)
@@ -545,7 +565,7 @@ def log_job(path, kind, now, stall, is_alive):
     return {'id': f'{kind}:{os.path.basename(path)}', 'kind': kind, 'title': title, 'pid': pid, 'log': path, 'started': iso(started),
             'updated': iso(updated), 'idle_seconds': round(now - updated) if updated else None, 'rc': rc,
             'ended': iso(mtime(path + '.rc')) if rc is not None else None,   # the result file is written when it ends
-            'status': status, 'tail': lines, 'progress': prog, 'handoff': read_first_line(path + '.handoff')}
+            'status': status, 'tail': lines, 'progress': prog, 'handoff': read_first_line(path + '.handoff')}, updated
 
 
 def wait_jobs(folder, now, stall, is_alive):

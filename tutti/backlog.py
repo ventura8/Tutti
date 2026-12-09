@@ -66,6 +66,26 @@ def load(cfg):
     return data
 
 
+_SHARED = {}   # path: (stamp, data) for load_shared (t960)
+
+
+def load_shared(cfg):
+    """The backlog for the dashboard's views, parsed again only when the file changed (t960): a household backlog is many
+    MB and a round read it six times. The answer is shared: read it, never change it (a change goes through `locked`)."""
+    p = path_of(cfg)
+    try:
+        st = os.stat(p)
+        stamp = (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        stamp = None
+    hit = _SHARED.get(p)
+    if hit and hit[0] == stamp and stamp is not None:
+        return hit[1]
+    data = load(cfg)
+    _SHARED[p] = (stamp, data)
+    return data
+
+
 def key_of(t):
     return (t['repo'], re.sub(r'\s+', ' ', t['title'].strip().lower()))
 

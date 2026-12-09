@@ -117,7 +117,8 @@ same 5 s, `/api/state` twice (before and past its cache) (`tests/e2e/test_ui.py`
 once while one background thread assembles the next, and only an admin's change (any POST that succeeds) makes the next
 request assemble it fresh. A request takes milliseconds; the data is at most one assembly old. The assembly itself is
 kept cheap (t958): the usage log is read incrementally, the model servers' answers are reused for 15 s and refreshed in
-the background, a scout's measured cost and a queued task's steps are reused while their inputs are unchanged.
+the background, a scout's measured cost and a queued task's steps are reused while their inputs are unchanged; an ended job's log, the
+backlog and the scout questions are parsed again only when their files change, and Insights at most once a minute (t960).
 
 ## Tasks
 

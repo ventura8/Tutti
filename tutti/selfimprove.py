@@ -522,7 +522,7 @@ def lane(cfg):
     released = st.get('released') or {}
     merged = {m['task']: m for m in st.get('merged') or []}
     items = []
-    for t in backlog.load(cfg)['tasks']:
+    for t in backlog.load_shared(cfg)['tasks']:
         if t.get('source') not in SOURCES:
             continue
         m = merged.get(t['id'])

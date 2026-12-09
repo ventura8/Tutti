@@ -109,7 +109,7 @@ def _measure(cfg, name, account, log, fallback):
     from . import grokweek
     try:
         entries = pacing.read_log(log)
-        requests = load(cfg)['requests']
+        requests = load_shared(cfg)['requests']
     except (OSError, ValueError):
         return {'pct': fallback, 'runs': 0, 'rise': 0.0, 'measured': False}
     return grokweek.cost(entries, requests, account, name, fallback)
@@ -346,6 +346,21 @@ def load(cfg):
     data = data if isinstance(data, dict) else {}
     data.setdefault('next', 1)
     data.setdefault('requests', [])
+    return data
+
+
+_SHARED = {}
+
+
+def load_shared(cfg):
+    """load() for the dashboard's views, parsed again only when the file changed (t960). Shared: read it, never change it."""
+    p = path_of(cfg)
+    stamp = _stamp(p)
+    hit = _SHARED.get(p)
+    if hit and stamp is not None and hit[0] == stamp:
+        return hit[1]
+    data = load(cfg)
+    _SHARED[p] = (stamp, data)
     return data
 
 
@@ -716,7 +731,7 @@ def view(cfg, accounts, env=None, now=None):
     """The dashboard's Scouts card: every scout, its readiness (names of missing variables only), meter, watches, recent
     questions and answers; the owner's setup steps when a scout is not ready or none is configured."""
     now = now or time.time()
-    requests = load(cfg)['requests'] if cfg.get('scouts') else []
+    requests = load_shared(cfg)['requests'] if cfg.get('scouts') else []
     items = [scout_view(cfg, settings(cfg, n), requests, accounts.get((cfg['scouts'][n] or {}).get('account')), env, now)
              for n in cfg.get('scouts') or {}]
     return {'configured': bool(items), 'items': items, 'setup': list(SETUP) if not items or not all(i['ready'] for i in items) else []}

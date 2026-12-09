@@ -35,7 +35,7 @@ def waiting(cfg, now=None, pst=None, st=None, data=None):
     off = presence.offset(cfg)
     gone = presence.absent(pst)
     out = _shards(cfg, st if st is not None else dispatch.read_state(cfg), gone)
-    for t in (data if data is not None else backlog.load(cfg))['tasks']:
+    for t in (data if data is not None else backlog.load_shared(cfg))['tasks']:
         tid = _target_of_task(cfg, t)
         if t['status'] in ('running', 'queued') and tid in gone:
             out.append((f'task:{t["id"]}', 'task', t['title'], tid, bool(t.get('urgent')), t.get('started') or 0))

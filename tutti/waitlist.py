@@ -95,9 +95,9 @@ def group(items):
 def view(cfg, where=None, running=0, can_act=True, now=None):
     """{groups, queued, running, header, can_act}."""
     now = now or time.time()
-    items = task_items(cfg, backlog.load(cfg)['tasks'], autopilot.read_state(cfg).get('last'))
+    items = task_items(cfg, backlog.load_shared(cfg)['tasks'], autopilot.read_state(cfg).get('last'))
     items += shard_items(cfg, dispatch.read_state(cfg))
-    items += scout_items(cfg, scouts.load(cfg)['requests'] if cfg.get('scouts') else [], now)
+    items += scout_items(cfg, scouts.load_shared(cfg)['requests'] if cfg.get('scouts') else [], now)
     items += move_items(where)
     if not can_act:
         items = [{**i, 'actions': []} for i in items]

@@ -172,11 +172,13 @@ def reading_anchor(entries, account):
 
 def latest(entries, account, since=None):
     """The newest reading of an account, ignoring readings from before `since` (an earlier window says nothing about this one)."""
-    best = None
+    best = best_at = None
     for e in entries:
+        if e['account'] != account:   # the account first: most readings are another account's (t960)
+            continue
         at = parse_time(e['at'])
-        if e['account'] == account and (since is None or at >= since) and (best is None or at > parse_time(best['at'])):
-            best = e
+        if (since is None or at >= since) and (best is None or at > best_at):
+            best, best_at = e, at
     return best
 
 

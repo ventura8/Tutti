@@ -495,6 +495,8 @@ FIELDS = {
     'self_improve.home': field('Home project', 'The project Tutti\'s own fixes go to.', 'select', choices_from='projects'),
     'autopilot.stuck_minutes': field('Stuck after', 'A run with no new output this long is held visibly while Tutti waits '
                                      'for its report.', **MIN),
+    'autopilot.orphan_minutes': field('Orphaned after', 'A run whose process is gone and that left no report this long after '
+                                      'it started fails as orphaned and its device leases are released (0: off).', **MIN),
     'welcome.enabled': field('Welcome back', 'When you return after being away, a summary of what happened, and What did I '
                              'miss? at any time. Each user may turn theirs off.', 'switch', default=True),
     'welcome.away_hours': field('Away after', 'Gone this long counts as away (empty: the pacing\'s away_after_hours).', **HRS),

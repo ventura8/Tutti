@@ -65,7 +65,8 @@ DEFAULTS = {
     # auto_review: a result to review is reviewed by review.fallback and landed by its repo's `land` (merge, pr or branch)
     'autopilot': {'enabled': False, 'accounts': [], 'ladder': [], 'fresh_fallback_accounts': [], 'max_parallel': None,
                   'no_progress': 3, 'max_attempts': 12, 'repos': {},
-                  'checkpoint_minutes': 5, 'quiet_hours': [], 'fill_room': True, 'auto_review': True, 'stuck_minutes': 30},
+                  'checkpoint_minutes': 5, 'quiet_hours': [], 'fill_room': True, 'auto_review': True, 'stuck_minutes': 30,
+                  'orphan_minutes': 120},
     # depbots: dependency bots' pull requests and vulnerability reports as autopilot tasks (tutti/depbots.py,
     # docs/SECURITY-INTAKE.md): the bots whose pull requests are dependency updates (authors and optional branch prefixes; match: a
     # regex the title or branch must hold), the scanners whose review comments are security findings, how often to read

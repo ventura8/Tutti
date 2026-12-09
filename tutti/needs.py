@@ -676,4 +676,8 @@ def errors(cfg):
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):
         return [f'autopilot.stuck_minutes is {v!r}: give minutes, 0 or more (a run with no new output this long is held visibly; '
                 '0 turns the watchdog off)']
+    v = a.get('orphan_minutes')
+    if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):
+        return [f'autopilot.orphan_minutes is {v!r}: give minutes, 0 or more (a run whose process is gone with no report after '
+                'this long fails as orphaned; 0 turns this off)']
     return []

@@ -38,6 +38,10 @@ the normal six-hour attempt cooldown (t244). This does not guarantee the diagnos
   it may occupy a worker slot during that wait. After a reboot, Tutti ignores a reused PID: a fully local attempt
   (`job_bridge` empty and no routed check) is queued again from its worktree; a bridged, routed or unknown attempt stays
   held until its report arrives.
+- **Orphaned runs.** A run of this boot whose process is gone, that left no report and is older than
+  `autopilot.orphan_minutes` (default 120; 0 turns it off) can never report: it fails with reason `orphaned` (counted as
+  an attempt, queued again or parked like any failure), and the device leases taken for its task (`tutti lease`) are
+  released.
 - **Crashes, restarts, sleep.** Worktrees and WIP refs remain available after a power-off. Fully local unreported runs are
   queued again without counting a failure; bridged, routed or unknown ones stay held rather than being retried without
   proof that their work stopped (docs/PRESENCE.md).

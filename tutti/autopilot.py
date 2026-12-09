@@ -1790,6 +1790,56 @@ def explicitly_local_run(task):
 UNREPORTED_MAX = 6 * 3600   # a run with no report this long after it started will not send one: its slot is given back
 
 
+ORPHAN_MINUTES = 120
+
+
+def orphaned(cfg, task, now, is_alive):
+    """True when the run is an orphan: this boot started it, its pid is known and no longer alive, it wrote no report, and
+    it is older than autopilot.orphan_minutes (120; 0 turns this off). Such a run can never report; holding it only keeps
+    its slot and its device leases."""
+    limit = float(settings(cfg).get('orphan_minutes', ORPHAN_MINUTES) or 0) * 60
+    if not limit or not task.get('started') or now - float(task['started']) < limit or durable.died_with_host(task.get('boot')):
+        return False
+    pid = pid_of(cfg, task.get('run'))
+    return bool(pid) and not is_alive(pid)
+
+
+def release_device_leases(cfg, task_id):
+    """Drops every device lease (`tutti lease`) taken for the task; returns the device names."""
+    from . import intake
+    if not task_id:
+        return []
+    with intake.leases_locked(cfg) as data:
+        keys = [k for k, v in data.items() if v.get('kind') == 'device' and v.get('task') == task_id]
+        return [data.pop(k)['name'] for k in keys]
+
+
+def fail_orphaned(cfg, task, events, now):
+    """An orphaned run (orphaned()) recorded as a failed attempt with reason `orphaned`, its device leases released, and the
+    task queued again or parked like any failure."""
+    hours, run, step = (now - float(task['started'])) / 3600, task.get('run'), task.get('step')
+    freed = release_device_leases(cfg, task.get('id'))
+    task.pop('recovery_note', None)
+    a = {'at': now, 'step': step, 'run': run, 'ok': False, 'class': 'environment', 'reason': 'orphaned',
+         'signature': f'orphaned:{step}',
+         'why': f'orphaned: the run\'s process is gone and it left no report after {hours:.1f} h'
+                + (f'; device lease(s) released: {", ".join(freed)}' if freed else '')}
+    task['attempts'].append(a)
+    record_attempt(cfg, task, a, now)
+    telemetry.record('feature', 'autopilot.orphaned', source=task.get('source'))
+    park = after_failure(cfg, task, now)
+    events.append(f'{task["id"]}: its run {run} is orphaned (process gone, no report, {hours:.1f} h): failed'
+                  + (f', released {", ".join(freed)}' if freed else '') + (f': parked: {park}' if park else ': queued again'))
+
+
+def unreported(cfg, task, events, now, is_alive):
+    """A run that ended with no report: failed when orphaned, else held or resumed."""
+    if orphaned(cfg, task, now, is_alive):
+        fail_orphaned(cfg, task, events, now)
+    else:
+        hold_or_resume_unreported(cfg, task, events, now)
+
+
 def hold_or_resume_unreported(cfg, task, events, now=None):
     """After a reboot, fully-local work can resume; bridged, routed or unknown work waits for a report. Never signals a PID.
     The wait is bounded (2026-11-22: 20 such runs held all 20 slots for 33 h and the autopilot started nothing): after
@@ -1828,7 +1878,7 @@ def collect(cfg, data, now, is_alive, publish_fn=publish, kill=None):
         if not ended and not stuck_why:
             continue
         if report is None:
-            hold_or_resume_unreported(cfg, t, events, now)
+            unreported(cfg, t, events, now, is_alive)
             continue
         t.pop('recovery_note', None)
         a = attempt_of(cfg, t, report, now)

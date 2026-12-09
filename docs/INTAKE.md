@@ -45,7 +45,7 @@ copy of it and leaves the rest of the file as it was. Commit it like any other c
 | Report a usage reading | `usage_report` | `tutti usage log <account> <percent>` |
 | Ask the owner | `ask_owner` | `tutti needs ask <id> "<question>" --option a --option b` |
 | Claude-only work | `claude_task` | `tutti run claude "<task>" --repo <repo>` |
-| Finish | `backlog_complete` (`who`, `force_reason`) | `tutti backlog done <id> --who <session>` |
+| Finish | `backlog_complete` (`who`: defaults to this session's claim; `force_reason`) | `tutti backlog done <id> --who <session>` |
 | See the gaps | `outside_work` | `tutti intake` |
 
 - A **claimed** task belongs to that session: the autopilot does not start it; only that session's `release` gives it

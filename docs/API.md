@@ -441,7 +441,7 @@ Needs: admin role (changes something).
 | Parameter | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `id` | string | yes | the task id |
-| `who` | string | no | this session's name |
+| `who` | string | no | this session's name (default: the name this session claimed the task under) |
 | `force_reason` | string | no | only to close another session's claimed task: why |
 
 ### `lease_claim`

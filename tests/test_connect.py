@@ -227,6 +227,23 @@ class McpServerTest(unittest.TestCase):
         self.assertEqual(answers[2]['error']['code'], -32700)
         self.assertEqual(answers[3]['error']['code'], -32601)
 
+    def test_stdio_client_gone_is_a_clean_stop(self):
+        class Closed(io.StringIO):
+            def write(self, s):
+                raise BrokenPipeError(32, 'Broken pipe')
+
+        line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}) + '\n'
+        self.assertEqual(mcpserver.serve_stdio(self.cfg, io.StringIO(line * 3), Closed(), env={}), 0)
+
+    def test_stdio_other_write_errors_still_raise(self):
+        class Full(io.StringIO):
+            def write(self, s):
+                raise OSError(28, 'No space left on device')
+
+        line = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}) + '\n'
+        with self.assertRaises(OSError):
+            mcpserver.serve_stdio(self.cfg, io.StringIO(line), Full(), env={})
+
     def test_delegate_maps_to_run_auto_with_project_and_size(self):
         err, _ = mcpserver.call(self.cfg, 'delegate_task', {'task': 'fix x', 'project': '/r', 'size': 'S'}, 'admin', runner=self.runner)
         self.assertFalse(err)

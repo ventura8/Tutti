@@ -322,16 +322,33 @@ def answer_line(cfg, line, role, **kw):
 
 
 def serve_stdio(cfg, stdin=None, stdout=None, env=None):
+    """Answer MCP requests line by line. A client that closes its end of the pipe (it exited or was killed mid-reply)
+    is a normal shutdown, not a crash (t411): the server stops with 0 and Python's exit-time flush is kept quiet."""
+    real = stdout is None
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
     role = role_of(cfg, env)
-    for line in stdin:
-        if not line.strip():
-            continue
-        out = answer_line(cfg, line, role)
-        if out is not None:
-            stdout.write(json.dumps(out) + '\n')
-            stdout.flush()
+    try:
+        for line in stdin:
+            if not line.strip():
+                continue
+            out = answer_line(cfg, line, role)
+            if out is not None:
+                stdout.write(json.dumps(out) + '\n')
+                stdout.flush()
+    except (BrokenPipeError, ConnectionResetError):
+        if real:
+            _quiet_stdout()
     return 0
+
+
+def _quiet_stdout():
+    """Point the closed stdout at devnull, so the flush at interpreter exit raises no second BrokenPipeError."""
+    try:
+        fd = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(fd, sys.stdout.fileno())
+        os.close(fd)
+    except (OSError, ValueError):
+        pass
 
 
 def token_path(cfg):

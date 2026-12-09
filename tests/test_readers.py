@@ -1333,3 +1333,38 @@ class StreamJsonIsData(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AgyUsageJsonTest(unittest.TestCase):
+    """t919: `agy usage --json` first, the configured `agy -p /usage` reader when agy lacks the subcommand."""
+    OLD = ['agy', '-p', '/usage', '--output-format', 'json', '--print-timeout', '60s']
+
+    def run_with(self, answers):
+        calls = []
+
+        def fake(command, **_):
+            calls.append(command)
+            code, out = answers[len(calls) - 1]
+            return mock.Mock(returncode=code, stdout=out, stderr='')
+        with mock.patch('tutti.readers.subprocess.run', side_effect=fake):
+            return readers.run_json(self.OLD), calls
+
+    def test_the_subcommand_is_asked_first(self):
+        (data, problem), calls = self.run_with([(0, '{"command": {"data": {"groups": []}}}')])
+        self.assertEqual((data, problem), ({'command': {'data': {'groups': []}}}, None))
+        self.assertEqual(calls, [['agy', 'usage', '--json']])
+
+    def test_an_older_agy_falls_back_to_the_configured_command(self):
+        (data, problem), calls = self.run_with([(2, ''), (0, '{"ok": 1}')])
+        self.assertEqual((data, problem), ({'ok': 1}, None))
+        self.assertEqual(calls, [['agy', 'usage', '--json'], self.OLD])
+
+    def test_a_non_json_answer_also_falls_back(self):
+        (_, problem), calls = self.run_with([(0, 'unknown command usage'), (0, '{}')])
+        self.assertIsNone(problem)
+        self.assertEqual(len(calls), 2)
+
+    def test_other_readers_run_as_configured(self):
+        self.assertIsNone(readers.agy_structured(['gh', 'api', 'x']))
+        self.assertIsNone(readers.agy_structured(['agy', '-p', 'hello']))
+        self.assertEqual(readers.agy_structured(['/usr/bin/agy', '-p', '/usage']), ['/usr/bin/agy', 'usage', '--json'])

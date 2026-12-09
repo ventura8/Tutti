@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- An agy `/usage` reader asks `agy usage --json` first (no prompt round trip) and falls back to the configured
+  `agy -p /usage` command on an agy without the subcommand (t919).
+
 ### Added
 
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to

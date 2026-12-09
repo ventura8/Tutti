@@ -262,8 +262,26 @@ def sign_in_hint(stderr):
     return '; '.join(dict.fromkeys(found))[:300]
 
 
+def agy_structured(command):
+    """`[agy, usage, --json]` for a configured `agy -p /usage ...` reader (agy 1.5.22 and later answer it without a model
+    turn, with the same command.data.groups), else None."""
+    if len(command) >= 3 and os.path.basename(command[0]) == 'agy' and command[1:3] == ['-p', '/usage']:
+        return [command[0], 'usage', '--json']
+    return None
+
+
 def run_json(command, timeout=READER_TIMEOUT, cwd=None):
-    """Runs a reader command and parses its JSON answer. Returns (data, problem); only stdout is read."""
+    """Runs a reader command and parses its JSON answer. Returns (data, problem); only stdout is read. An agy /usage reader
+    asks `agy usage --json` first and falls back to the configured command on an agy without the subcommand."""
+    first = agy_structured(command)
+    if first:
+        data, problem = run_one(first, timeout, cwd)
+        if problem is None:
+            return data, None
+    return run_one(command, timeout, cwd)
+
+
+def run_one(command, timeout, cwd):
     try:
         r = subprocess.run(command, capture_output=True, text=True, timeout=timeout, cwd=cwd or os.path.expanduser('~'))
     except FileNotFoundError:

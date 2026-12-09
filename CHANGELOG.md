@@ -23,6 +23,10 @@
   try (retried next round, up to three), and a malformed request in the scouts' list is skipped.
 - Telemetry: `quiet` exiting 1 (nobody here, or the wait timed out) and `test` exiting 1 (the tested command failed) are
   recorded as answers, not failures, so Insights no longer files "fails 5 of 5 runs" tasks for working commands (t927, t932).
+- Security (t937): in Autonomous mode, a chat answer that read a job's report or log, the task list or Tutti's questions
+  now asks before acting, so a worker-written line (such as a `TUTTI-QUESTION`) cannot start work by itself; only Tutti's
+  own counts (usage, machines, devices) stay trusted.
+
 - Device runs stop stubborn monitor helpers before release. The check suite reuses Chromium when Playwright can launch it (t175).
 
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last

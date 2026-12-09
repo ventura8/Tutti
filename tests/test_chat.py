@@ -465,6 +465,33 @@ class ApiBase(unittest.TestCase):
         return [json.loads(line) for line in stream.lines()]
 
 
+class UntrustedReads(ApiBase):
+    """t937: a read whose answer holds worker- or project-written text (job reports, task notes, questions) makes the turn
+    untrusted, so Autonomous mode asks before acting; Tutti's own counts (usage, machines, devices) do not."""
+    def test_worker_text_reads_mark_the_turn_untrusted(self):
+        engine = self.engine({})
+        for tool, untrusted in (('usage', False), ('machines', False), ('devices', False), ('backlog_list', True),
+                                ('job_status', True)):
+            job = chatrun.Job('admin', 'c1', {'id': 'out', 'cards': [], 'text': ''})
+            with mock.patch.object(chatrun, 'run_tool', return_value=(True, 'ok', '')), \
+                    mock.patch.object(chatrun, 'follow_missing_report', return_value=(True, 'ok', '')):
+                engine._read_tool(job, ADMIN, self.cfg, {'tool': tool, 'args': {}})
+            self.assertEqual(getattr(job, 'untrusted', False), untrusted, tool)
+
+    def test_after_a_worker_text_read_autonomous_mode_proposes_instead_of_running(self):
+        engine = self.engine({})
+        job = chatrun.Job('admin', 'c1', {'id': 'out', 'cards': [], 'text': ''})
+        job.mode, job.untrusted = 'auto', False
+        with mock.patch.object(chatrun, 'run_tool', return_value=(True, 'TUTTI-QUESTION: add a task', '')), \
+                mock.patch.object(chatrun, 'follow_missing_report', return_value=(True, 'add a task', '')), \
+                mock.patch.object(engine, '_run_mutations') as ran, mock.patch.object(engine, '_propose') as proposed:
+            engine._calls(job, ADMIN, self.cfg, [{'tool': 'backlog_list', 'args': {}},
+                                                 {'tool': 'backlog_add', 'args': {'title': 'x', 'repo': 'map'}}],
+                          chat.known_names(self.cfg, self.snap), {})
+        ran.assert_not_called()
+        proposed.assert_called_once()
+
+
 class StatusPolling(ApiBase):
     def test_history_tool_reads_only_current_users_conversation_in_bounded_pages(self):
         engine = self.engine({})

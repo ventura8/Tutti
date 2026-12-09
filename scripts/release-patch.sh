@@ -34,16 +34,53 @@ cleanup() {
 		rmdir "$wt" > /dev/null 2>&1 || true
 	fi
 	rm -f -- "$source_notes" "$prepared_notes"
+	if [[ -n "${fragments:-}" ]]; then rm -rf -- "$fragments"; fi
 	if [[ -n "$assets" ]]; then rm -rf -- "$assets"; fi
 }
 trap cleanup EXIT
 git show "$base_sha:CHANGELOG.md" > "$source_notes"
-python3 - "$next" "$notes" "$source_notes" "$prepared_notes" <<'PY'
+# changelog.d/: one fragment per change (changelog.d/README.md), so pull requests never conflict on CHANGELOG.md
+fragments=$(mktemp -d)
+fragment_names=()
+while IFS= read -r path; do
+	name=${path##*/}
+	[[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ && "$name" != README.md ]] || continue
+	git show "$base_sha:changelog.d/$name" > "$fragments/$name"
+	fragment_names+=("$name")
+done < <(git ls-tree --name-only "$base_sha" changelog.d/)
+python3 - "$next" "$notes" "$source_notes" "$prepared_notes" "$fragments" <<'PY'
+import os
 import re
 import sys
 from datetime import date
-version, notes, source, dest = sys.argv[1:]
+version, notes, source, dest, fragments = sys.argv[1:]
 text = open(source, encoding='utf8').read()
+ORDER = ('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
+
+
+def sections(value):
+    """'### Name' blocks of a release body -> {name: [entry text]}, in order; text before any heading goes to Changes."""
+    out, name = {}, 'Changes'
+    for line in value.splitlines():
+        head = re.fullmatch(r'###[ \t]+(.+?)[ \t]*', line)
+        if head:
+            name = head.group(1)
+            out.setdefault(name, [])
+        elif line.strip() or out.get(name):
+            out.setdefault(name, []).append(line)
+    return {k: '\n'.join(v).strip() for k, v in out.items() if '\n'.join(v).strip()}
+
+
+def with_fragments(body):
+    merged = sections(body)
+    for name in sorted(os.listdir(fragments)):
+        raw = open(os.path.join(fragments, name), encoding='utf8').read()
+        if not re.match(r'###[ \t]+\S', raw):
+            raise SystemExit(f'release-patch: changelog.d/{name} must start with a "### Added" (Fixed, Changed...) line')
+        for key, entry in sections(raw).items():
+            merged[key] = (merged.get(key, '') + '\n' + entry).strip()
+    keys = sorted(merged, key=lambda k: (ORDER.index(k) if k in ORDER else len(ORDER), k))
+    return '\n\n'.join(f'### {k}\n\n{merged[k]}' for k in keys)
 
 def headings(value):
     found, fence, pos = [], None, 0
@@ -72,6 +109,8 @@ if unreleased:
     i, (start, content, _) = unreleased[0]
     end = heads[i + 1][0] if i + 1 < len(heads) else len(text)
     body, text = text[content:end].strip(), text[:start] + text[end:]
+if os.listdir(fragments):
+    body = with_fragments(body)
 if not any(line.strip() and not re.fullmatch(r'#{3,6}\s+.*', line.strip()) for line in body.splitlines()):
     body = f'### Changes\n\n{notes}'
 heads = headings(text)
@@ -97,6 +136,7 @@ for path, rx, repl in (('tutti/__init__.py', r"^__version__ = .*$", f"__version_
     open(path, 'w', encoding='utf8').write(re.sub(rx, repl, text, count=1, flags=re.M))
 PY
 cp -- "$prepared_notes" CHANGELOG.md
+for name in "${fragment_names[@]}"; do rm -f -- "changelog.d/$name"; done   # compiled into this release; commit -a drops them
 git commit -q -am "chore(release): $next"
 # The empty lease makes creation atomic: never update a remote branch that appeared concurrently.
 if ! git push -q --force-with-lease="refs/heads/$branch:" -u origin "$branch"; then

@@ -19,6 +19,7 @@ include SDIST_ALLOWLIST
 include SECURITY.md
 include bin/tutti
 include build_guard.py
+include changelog.d/README.md
 include docs/API.md
 include docs/ARCHITECTURE.md
 include docs/AUTH.md
@@ -120,8 +121,8 @@ include tests/test_auth.py
 include tests/test_auto_spread.py
 include tests/test_autopilot.py
 include tests/test_awayrun.py
-include tests/test_backlog_show.py
 include tests/test_backlog_readonly_notes.py
+include tests/test_backlog_show.py
 include tests/test_backup.py
 include tests/test_brain.py
 include tests/test_brain_more.py
@@ -151,8 +152,8 @@ include tests/test_depbots.py
 include tests/test_deploykeys.py
 include tests/test_deps.py
 include tests/test_devclass.py
-include tests/test_devicecard.py
 include tests/test_device_monitor.py
+include tests/test_devicecard.py
 include tests/test_devices.py
 include tests/test_devpair.py
 include tests/test_discovered.py
@@ -323,8 +324,8 @@ include tutti/castroles.py
 include tutti/chat.py
 include tutti/chatctl.py
 include tutti/chatrun.py
-include tutti/claudework.py
 include tutti/claudeusage.py
+include tutti/claudework.py
 include tutti/cli.py
 include tutti/clientmode.py
 include tutti/codexusage.py

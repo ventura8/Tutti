@@ -27,12 +27,14 @@ python3 bin/tutti --config tutti.config.example.yaml config
 - **No inline suppressions** (`# noqa`, `# type: ignore`, `# shellcheck disable=`). Fix the finding, or change the
   rule once in `ruff.toml` with a comment saying why.
 - **Tests with behaviour.** A change in behaviour comes with a test for the good case and for a bad one.
-- **Docs in the same change.** Update the README table, the matching file in `docs/` and `CHANGELOG.md`. A failure
+- **Docs in the same change.** Update the README table and the matching file in `docs/`, and add a changelog fragment
+  `changelog.d/<task>-<slug>.md` (a `### Fixed`/`### Added`/... line, then the entry; never edit `CHANGELOG.md` itself,
+  so pull requests do not conflict on it; `changelog.d/README.md`). A failure
   that taught something goes into `docs/LESSONS.md`; a user's problem into `docs/FEEDBACK.md`.
 - **Style.** Python: 4 spaces, 140 columns, single quotes, no new dependencies without a reason in the pull request.
   Bash: tabs, `shellcheck` clean, a usage comment at the top. Conventional Commits.
 - **Versions.** Tutti stays 0.x: a big feature is the next minor (0.N.0), a fix the next patch; take the next free
-  number at merge time (CHANGELOG.md, top).
+  number at merge time (CHANGELOG.md, top; `scripts/release-patch.sh` compiles the fragments into it).
 - **Tests clean up.** `tests/run.py` (what `scripts/check.sh` runs) gives each test its own temp folder and fails a test
   that leaves anything there: use `tmpdirs.mkdtemp()`, a `TemporaryDirectory` or `addCleanup`.
 - **Pins.** GitHub Actions by full commit SHA with a version comment; Python tools with `==`.

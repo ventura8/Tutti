@@ -293,6 +293,17 @@ class Roles(unittest.TestCase):
         self.assertIsNone(chat.refusal(ADMIN, pause, {}, 99))
         self.assertIn('approval', chat.refusal(PENDING, self.work, {}, 0))
 
+    def test_a_priority_change_is_parsed_and_only_an_admin_may_make_it(self):   # t306
+        call = chat.parse('/priority T12 p1', {})
+        self.assertEqual(call, {'tool': 'backlog_priority', 'args': {'id': 't12', 'priority': 'P1'}})
+        self.assertIn('/priority t123 P1', chat.parse('/priority t12 urgent', {})['error'])
+        self.assertIn('only an admin', chat.refusal(VIEWER, call, {}, 0))
+        self.assertIsNone(chat.refusal(ADMIN, call, {}, 0))
+        self.assertEqual(chat.describe(call), 'Set the priority of t12 to P1')
+        tool = chat.model_tools()['backlog_priority']
+        self.assertTrue(tool['mutating'])   # a proposal the admin confirms, never run at once
+        self.assertEqual(tool['schema']['properties']['priority']['enum'], ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'])
+
     def test_config_errors_name_the_key(self):
         self.assertEqual(chat.errors({'chat': chat.DEFAULTS}), [])
         errs = chat.errors({'chat': {'viewer_tasks_per_day': -1, 'viewer_projects': 'map', 'history_turns': 99}})

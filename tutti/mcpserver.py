@@ -110,6 +110,9 @@ TOOLS = [
          {'id': _s('the task id'), 'note': _s('what was done or what is next')}, required=('id', 'note'), mutating=True),
     tool('backlog_release', 'Give a claimed task back to the queue (the autopilot may then run it).',
          {'id': _s('the task id'), 'who': _s('the session that claimed it')}, required=('id', 'who'), mutating=True),
+    tool('backlog_priority', 'Set a task\'s priority, P0 (most urgent) through P5; the autopilot and the Tasks view use it at once.',
+         {'id': _s('the task id (t123)'), 'priority': _s('the new priority', enum=['P0', 'P1', 'P2', 'P3', 'P4', 'P5'])},
+         required=('id', 'priority'), mutating=True),
     tool('backlog_complete', 'Mark a task done (merged or otherwise finished). A task another session claimed is refused unless '
          'force_reason says why it is closed over their claim (kept on the task).',
          {'id': _s('the task id'), 'who': _s('this session\'s name (default: the name this session claimed the task under)'),
@@ -194,6 +197,7 @@ def argv_of(name, a):
         'backlog_claim': lambda: ['backlog', '--who', a['who'], 'claim', a['id']],
         'backlog_update': lambda: ['backlog', f'--note={a["note"]}', 'note', a['id']],
         'backlog_release': lambda: ['backlog', '--who', a['who'], 'release', a['id']],
+        'backlog_priority': lambda: ['backlog', 'priority', a['id'], a['priority']],
         'backlog_complete': lambda: (['backlog'] + (['--who', a['who']] if a.get('who') else [])
                                      + (['--force', f'--reason={a["force_reason"]}'] if a.get('force_reason') else [])
                                      + ['done', a['id']]),

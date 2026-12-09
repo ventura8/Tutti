@@ -45,6 +45,7 @@ copy of it and leaves the rest of the file as it was. Commit it like any other c
 | Report a usage reading | `usage_report` | `tutti usage log <account> <percent>` |
 | Ask the owner | `ask_owner` | `tutti needs ask <id> "<question>" --option a --option b` |
 | Claude-only work | `claude_task` | `tutti run claude "<task>" --repo <repo>` |
+| Reprioritise | `backlog_priority` (`id`, `priority` P0-P5; admins) | `tutti backlog priority <id> P1` |
 | Finish | `backlog_complete` (`who`: defaults to this session's claim; `force_reason`) | `tutti backlog done <id> --who <session>` |
 | See the gaps | `outside_work` | `tutti intake` |
 

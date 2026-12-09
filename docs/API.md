@@ -433,6 +433,17 @@ Needs: admin role (changes something).
 | `id` | string | yes | the task id |
 | `who` | string | yes | the session that claimed it |
 
+### `backlog_priority`
+
+Set a task's priority, P0 (most urgent) through P5; the autopilot and the Tasks view use it at once.
+
+Needs: admin role (changes something).
+
+| Parameter | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `id` | string | yes | the task id (t123) |
+| `priority` | string | yes | the new priority; one of: P0, P1, P2, P3, P4, P5. |
+
 ### `backlog_complete`
 
 Mark a task done (merged or otherwise finished). A task another session claimed is refused unless force_reason says why it is closed over their claim (kept on the task).

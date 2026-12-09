@@ -241,6 +241,20 @@ class Mcp(Base):
         for argv in calls:   # every mapped command parses
             cli.parser().parse_args(argv)
 
+    def test_backlog_priority_maps_to_the_cli_and_needs_admin(self):   # t306
+        cfg, calls = self.cfg(), []
+
+        def runner(path, args):
+            calls.append(args)
+            return 0, 'ok'
+        self.assertEqual(mcpserver.call(cfg, 'backlog_priority', {'id': 't1', 'priority': 'P2'}, 'admin', runner=runner), (False, 'ok'))
+        self.assertEqual(calls, [['backlog', 'priority', 't1', 'P2']])
+        a = cli.parser().parse_args(calls[0])
+        self.assertEqual((a.action, a.repo, a.title), ('priority', 't1', 'P2'))
+        err, text = mcpserver.call(cfg, 'backlog_priority', {'id': 't1', 'priority': 'P2'}, 'viewer', runner=runner)
+        self.assertTrue(err)
+        self.assertEqual(len(calls), 1)
+
     def test_backlog_complete_passes_who_and_a_force_reason(self):
         cfg, calls = self.cfg(), []
 

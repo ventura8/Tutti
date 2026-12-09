@@ -27,6 +27,8 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Fixed
 
+- Insights' slowest commands leave out the ones that wait or serve by design (`wait`, `dashboard`, `mcp`, `tunnel`,
+  `quiet wait`), so `tutti wait run` lasting as long as its run no longer files a latency task (t883).
 - `tutti run` no longer crashes with FileNotFoundError when its run folder was removed (t257): the exit code file
   makes its folder, a missing log reads as empty, and a missing report says where the log is and to rerun the task.
 - A crash inside the standard library is recorded with the Tutti code that called it (t878): `FileNotFoundError in

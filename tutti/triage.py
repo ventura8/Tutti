@@ -126,14 +126,34 @@ def fed_why(r):
     return fed.get('why') if isinstance(fed, dict) else None
 
 
+def wants_draft(r):
+    """A fed triage report still without task lines; a malformed entry (not a dict, a non-text answer, a bad count) is
+    skipped rather than crashing the round with AttributeError (t892)."""
+    if not isinstance(r, dict) or fed_why(r) != 'no TUTTI-TASK line' or not isinstance(r.get('answer'), str):
+        return False
+    try:
+        tries = int(r.get('draft_tries') or 0)
+    except (TypeError, ValueError):
+        return False
+    return bool(r['answer']) and not r.get('drafted') and 'id' in r and tries < DRAFT_TRIES
+
+
+def draft_one(cfg, r, ask):
+    """(lines, who) for one report. A model call that raises (AttributeError on an odd answer was the most frequent) counts
+    as one failed try, like a model that did not answer: the report is retried next round, up to DRAFT_TRIES (t892)."""
+    try:
+        return checked_lines(r['answer'], ask(cfg, draft_prompt(r['answer']), 'triage'))
+    except Exception:   # any failure of one report must not stop the others or the round
+        return [], ''
+
+
 def draft_missing(cfg, ask=None):
     """Sentry triage through Tutti's own AI (tutti/brain.py: the best free local model, then online within pacing): a
     report the scout wrote without TUTTI-TASK lines gets them drafted, then fed again. The model is asked outside the scouts'
     lock. Returns event lines."""
     from . import brain, scouts
-    todo = [dict(r) for r in scouts.load(cfg)['requests'] if fed_why(r) == 'no TUTTI-TASK line'
-            and r.get('answer') and not r.get('drafted') and int(r.get('draft_tries') or 0) < DRAFT_TRIES][:DRAFT_MAX]
-    drafted = {r['id']: checked_lines(r['answer'], (ask or brain.ask)(cfg, draft_prompt(r['answer']), 'triage')) for r in todo}
+    todo = [dict(r) for r in scouts.load(cfg)['requests'] if wants_draft(r)][:DRAFT_MAX]
+    drafted = {r['id']: draft_one(cfg, r, ask or brain.ask) for r in todo}
     if not drafted:
         return []
     with scouts.locked(cfg) as data:

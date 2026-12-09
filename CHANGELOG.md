@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Sentry triage drafting no longer crashes its round (t892): a model call that raises for one report counts as one failed
+  try (retried next round, up to three), and a malformed request in the scouts' list is skipped.
 - Device runs stop stubborn monitor helpers before release. The check suite reuses Chromium when Playwright can launch it (t175).
 
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last

@@ -195,7 +195,7 @@ harnesses the owner picks: the conductor, chat, `tutti run` and `tutti translate
 - **Sentry triage and scout drafting** go through it too: a triage report the scout wrote without TUTTI-TASK lines gets them
   drafted by the best free model (then online within pacing). Only lines naming a Sentry id found in the report are kept
   (at most 5), and the tasks wait for the owner's approval because the report is strangers' text. A report no model could
-  read is tried 3 rounds. and the design review's question carries three focus
+  read, or whose model call fails, is tried 3 rounds; a malformed request is skipped. And the design review's question carries three focus
   questions a local model drafted from the week's numbers.
 - **Judgement steps** (`decisional.purposes`: unblock, triage, scout, needs, welcome, routing) try the decisional model
   first: the best free candidate that fits the strongest machine's graphics memory (docs/FLEET.md, *The decisional model*),

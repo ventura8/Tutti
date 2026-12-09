@@ -197,6 +197,37 @@ def credits_in(lines):
     return round(total, 2)
 
 
+TOKENS_TOTAL = re.compile(r'\btokens used\b[:\s]*([\d,]+)', re.I)   # codex exec: "tokens used: 12,345" or the number on the next line
+TOKENS_IN = re.compile(r'\b(?:input|prompt)[ _]tokens?\b["\s:=]*([\d,]+)', re.I)   # agy / gemini stats, cursor-agent json usage
+TOKENS_OUT = re.compile(r'\b(?:output|completion|candidates)[ _]tokens?\b["\s:=]*([\d,]+)', re.I)
+
+
+def _num(m):
+    try:
+        return int(m.group(1).replace(',', ''))
+    except (ValueError, AttributeError):
+        return 0
+
+
+def tokens_in(lines):
+    """(tokens in, tokens out, total) a worker CLI printed, summed over the lines given: codex's "tokens used" total, and the
+    input/output counts agy (Gemini stats) and cursor-agent (its json usage) report. 0 where nothing was printed. The total is
+    in + out when only those were printed."""
+    lines = [str(x) for x in lines]
+    t_in = t_out = total = 0
+    for i, line in enumerate(lines):
+        m = TOKENS_TOTAL.search(line)
+        if m and not m.group(1).strip(','):
+            m = None
+        if m:
+            total += _num(m)
+        elif re.search(r'\btokens used\s*$', line, re.I) and i + 1 < len(lines):
+            total += _num(re.match(r'\s*([\d,]+)\s*$', lines[i + 1]))
+        t_in += sum(_num(x) for x in TOKENS_IN.finditer(line))
+        t_out += sum(_num(x) for x in TOKENS_OUT.finditer(line))
+    return t_in, t_out, total or t_in + t_out
+
+
 def busy_intervals(folder, worker, now):
     """[(start, end)] of Tutti's runs of one worker, from `<state>/runs/<epoch>-<pid>.log.cmd` ("run <worker>: ..."): the
     start from the name, the end from the `.rc` file's time (still running: now). The planner's background estimate skips them."""

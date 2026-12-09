@@ -129,12 +129,12 @@ def _eta_text(task, tasks, now):
 
 
 def _credits(cfg, runs):
-    """(credits spent, runs that reported them) over the task's runs, read from the worker run log."""
+    """(credits spent, tokens used, runs that reported either) over the task's runs, read from the worker run log."""
     import json
     import os
 
     from . import config, delegate
-    total, counted = 0.0, 0
+    total, tokens, counted = 0.0, 0, 0
     try:
         with open(os.path.join(config.state_dir(cfg), delegate.RUN_LOG), encoding='utf8') as f:
             for line in f:
@@ -142,17 +142,21 @@ def _credits(cfg, runs):
                     e = json.loads(line)
                 except ValueError:
                     continue
-                c = e.get('credits')
-                if e.get('id') in runs and isinstance(c, (int, float)) and not isinstance(c, bool):
-                    total, counted = total + c, counted + 1
+                if e.get('id') not in runs:
+                    continue
+                c, t = e.get('credits'), e.get('tokens')
+                c = c if isinstance(c, (int, float)) and not isinstance(c, bool) else None
+                t = t if isinstance(t, int) and not isinstance(t, bool) else None
+                if c is not None or t is not None:
+                    total, tokens, counted = total + (c or 0), tokens + (t or 0), counted + 1
     except (OSError, KeyError, TypeError):   # no state folder in this config, or no log yet: nothing reported
         pass
-    return total, counted
+    return total, tokens, counted
 
 
 def effort(cfg, task, tasks, now=None):
     """{lines}: the time the task's attempts took, its time left or usual attempt length, and the credits its runs reported
-    (t237). Cloud workers do not report tokens per run: the answer says so instead of a zero."""
+    (t237). Tokens and credits come from runs.jsonl (t966); a run that reported none is left out and said so."""
     import time
     tries = [a for a in task.get('attempts') or [] if isinstance(a, dict)]
     spans = [float(a['at']) - float(a['started']) for a in tries
@@ -163,8 +167,9 @@ def effort(cfg, task, tasks, now=None):
     if eta:
         lines.append(eta)
     runs = {str(a.get('run')) for a in tries if a.get('run')}
-    credits, counted = _credits(cfg, runs) if runs else (0.0, 0)
-    lines.append(f'{credits:g} credits over {counted} of {len(runs)} runs (the others did not report any)' if counted
+    credits, tokens, counted = _credits(cfg, runs) if runs else (0.0, 0, 0)
+    spent = ', '.join(x for x in (f'{tokens:,} tokens' if tokens else '', f'{credits:g} credits' if credits else '') if x)
+    lines.append(f'{spent} over {counted} of {len(runs)} runs (the others did not report any)' if counted
                  else 'tokens and cost: its workers did not report any for its runs')
     return {'lines': lines}
 

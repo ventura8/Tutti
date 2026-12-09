@@ -783,11 +783,31 @@ def log_run(cfg, worker, account, rc, run_id=None, lines=(), now=None):
     """One line per worker run in <state>/runs.jsonl: when, which worker and account it spent, the result, the AI credits it
     printed. The dashboard counts runs per worker today from it."""
     from . import readers
-    entry = {'at': (now or time.time()), 'worker': worker, 'account': account, 'rc': rc, 'id': run_id,
-             'credits': readers.credits_in(lines) or None}
+    at = now or time.time()
+    t_in, t_out, total = readers.tokens_in(lines)
+    if not total:
+        t_in, t_out, total = local_tokens(cfg, worker, run_id, at)
+    entry = {'at': at, 'worker': worker, 'account': account, 'rc': rc, 'id': run_id,
+             'credits': readers.credits_in(lines) or None,
+             'tokens_in': t_in or None, 'tokens_out': t_out or None, 'tokens': total or None}
     with open(os.path.join(config.state_dir(cfg), RUN_LOG), 'a', encoding='utf8') as f:
         f.write(json.dumps(entry) + '\n')
     return entry
+
+
+def local_tokens(cfg, worker, run_id, at):
+    """(in, out, total) the local-model calls of this worker counted (energy's local-runs.jsonl) between the run's start (its
+    id's epoch prefix) and its end. (0, 0, 0) without an id or a local call."""
+    from . import energy
+    try:
+        start = float(str(run_id).split('-')[0])
+    except ValueError:
+        return 0, 0, 0
+    calls = [e for e in energy.read_runs(cfg, start) if e.get('worker') == worker and e.get('start', 0) >= start
+             and e.get('end', 0) <= at]
+    t_in = sum(int(e.get('in') or 0) for e in calls)
+    t_out = sum(int(e.get('out') or 0) for e in calls)
+    return t_in, t_out, t_in + t_out
 
 
 def runs_today(cfg, now=None):

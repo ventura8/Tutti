@@ -111,7 +111,7 @@ def readable(rgb, bg=(0, 0, 0), ratio=4.5):
     target = (255, 255, 255) if luminance(bg) < 0.5 else (0, 0, 0)
     c = tuple(rgb)
     for step in range(21):
-        mixed = tuple(round(v + (t - v) * step / 20) for v, t in zip(c, target))
+        mixed = tuple(round(v + (t - v) * step / 20) for v, t in zip(c, target, strict=True))
         if contrast(mixed, bg) >= ratio:
             return mixed
     return target
@@ -127,7 +127,7 @@ def to_256(rgb):
 
 def to_basic(rgb):
     """The nearest of the 8 basic colours (curses COLOR_BLACK..COLOR_WHITE)."""
-    return min(range(8), key=lambda i: sum((a - b) ** 2 for a, b in zip(rgb, BASIC[i])))
+    return min(range(8), key=lambda i: sum((a - b) ** 2 for a, b in zip(rgb, BASIC[i], strict=True)))
 
 
 def terminal_colour(colours, env=None, platform=None):

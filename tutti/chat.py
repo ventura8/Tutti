@@ -29,7 +29,7 @@ CID_RE = re.compile(r'^c[0-9a-f]{12}$')
 # work a viewer may create, within the limits: backlog tasks, which the autopilot runs under its own pacing and sharing rules.
 # A hand-off or a scout question spends an account at once, so it is an admin's (never another member's private quota).
 WORK_TOOLS = ('backlog_add',)
-HOUSEHOLD_TOOLS = ('control',)                              # changes the household: admins only
+HOUSEHOLD_TOOLS = ('control', 'backlog_priority')   # changes the household: admins only
 HOUSEHOLD = {'sub': 'household', 'email': None}              # the target of a household action (auth.may_act_for: admins only)
 DIR_MODE, FILE_MODE = 0o700, 0o600
 _STORE_THREADS = threading.RLock()
@@ -453,6 +453,7 @@ COMMANDS = {
     'resume': '/resume <host, device, agent or account>',
     'ask': '/ask <scout> <question>: ask a scout such as grok',
     'tests': '/tests <project>: queue the full test suite',
+    'priority': '/priority <task> <P0-P5>: change a task\'s priority (admins)',
     'help': '/help: these commands',
 }
 
@@ -464,6 +465,9 @@ def find_name(name, names):
         if n.lower() == low:
             return n
     return None
+
+
+PRIORITY_ARG = re.compile(r'^(?P<id>t\d+)\s+(?P<p>p[0-5])$', re.I)
 
 
 def slash_call(cmd, arg, known):
@@ -484,6 +488,11 @@ def slash_call(cmd, arg, known):
         name = find_name(scout, known.get('scouts', []))
         return ({'tool': 'scout_ask', 'args': {'scout': name, 'question': question.strip()}} if name
                 else {'error': f'There is no scout called {scout}. Try /ask grok <question>.'})
+    if cmd == 'priority':
+        m = PRIORITY_ARG.match(arg)
+        if m:
+            return {'tool': 'backlog_priority', 'args': {'id': m['id'].lower(), 'priority': m['p'].upper()}}
+        return {'error': 'Give the task and its new priority, P0 (most urgent) to P5: /priority t123 P1'}
     if cmd == 'tests' and arg:
         return work('backlog_add', arg, known, lambda p: {'repo': p, 'title': 'Run the full test suite and fix what fails',
                                                           'size': 'S'})
@@ -637,6 +646,9 @@ def refusal(user, call, cfg, done_today):
         return 'Your sign-in waits for an admin\'s approval, so the chat cannot act for you yet.'
     if role == 'admin':
         return None
+    if call['tool'] == 'backlog_priority':
+        return ('A task\'s priority decides what the whole household works on first, so only an admin can change it. Ask an '
+                'admin, or ask me where your task stands (/tasks).')
     if call['tool'] in HOUSEHOLD_TOOLS:
         return ('Pausing or resuming machines, devices, workers and accounts changes the whole household, so only an admin can '
                 'do it. Ask an admin, or ask me why something is busy.')
@@ -667,6 +679,8 @@ def describe(call):
         return f'Ask {a["scout"]}: {a["question"]}'
     if t == 'control':
         return f'{a["action"].capitalize()} {a["kind"]} {a["name"]}'
+    if t == 'backlog_priority':
+        return f'Set the priority of {a["id"]} to {a["priority"]}'
     return t
 
 
@@ -698,7 +712,8 @@ def model_tools():
     """{name: {schema, description, mutating}}: what a model may call. Read-only ones run at once and their answer goes back
     to the model; the others become a proposal the user confirms."""
     from . import mcpserver  # it imports config, which imports this module's errors()
-    keep = ('usage', 'machines', 'devices', 'job_status', 'backlog_list', 'backlog_add', 'delegate_task', 'test_on', 'scout_ask')
+    keep = ('usage', 'machines', 'devices', 'job_status', 'backlog_list', 'backlog_add', 'backlog_priority', 'delegate_task', 'test_on',
+            'scout_ask')
     out = {}
     for t in [x for x in mcpserver.TOOLS if x['name'] in keep] + [_control_tool(), _history_tool()]:
         schema = t['inputSchema']

@@ -77,6 +77,7 @@ or your main agent's machine, is off.
   | `delegate in <project>: <task>` (admins) | `delegate_task` (a run in the background) | none: stop it on the Dashboard tab |
   | `ask <scout>: <question>` (admins) | `scout_ask` | none |
   | `pause <name>` / `resume <name>` (a machine, device, worker or account) | the dashboard's pause switch | the opposite switch |
+  | `/priority <task> <P0-P5>` (admins) | `backlog_priority` (the Tasks view's priority picker, at once) | set it back |
 
   Each action shows as a card under the answer: **Done**, **Not allowed** or **Failed**, with what happened, its id, and
   **Undo** where it can be taken back. A card of a task or run also shows its live status ("Queued · waits: …", "Running

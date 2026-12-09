@@ -289,6 +289,43 @@ class Resilience(Base):
         self.assertNotIn('recovery_note', t)
         self.assertEqual(t['publish_note'], 'existing note')
 
+    def orphan_world(self, cfg, alive_pid):
+        t = task(status='running', run='1700000000-1', step='a', started=T0, boot='this')
+        from tutti import intake
+        with intake.leases_locked(cfg) as leases:
+            leases['device:tab'] = {'kind': 'device', 'name': 'tab', 'who': 'ap', 'task': 't1', 'at': T0, 'until': T0 + 9 * H}
+            leases['device:tv'] = {'kind': 'device', 'name': 'tv', 'who': 'x', 'task': 't9', 'at': T0, 'until': T0 + 9 * H}
+        patches = (mock.patch.object(autopilot, 'finished', return_value=(True, None)),
+                   mock.patch.object(autopilot, 'pid_of', return_value=4242),
+                   mock.patch.object(autopilot.durable, 'died_with_host', return_value=False))
+        return t, patches, (lambda pid: alive_pid)
+
+    def test_an_orphaned_run_fails_with_reason_orphaned_and_releases_its_device_leases(self):
+        from tutti import intake
+        cfg = self.cfg(orphan_minutes=60)
+        t, (p1, p2, p3), alive = self.orphan_world(cfg, False)
+        with p1, p2, p3:
+            events = autopilot.collect(cfg, {'tasks': [t]}, T0 + 2 * H, alive)
+        self.assertEqual(t['status'], 'queued')
+        self.assertEqual((t['attempts'][-1]['reason'], t['attempts'][-1]['ok']), ('orphaned', False))
+        self.assertIn('device lease(s) released: tab', t['attempts'][-1]['why'])
+        self.assertIn('orphaned', events[0])
+        self.assertEqual(list(intake.read_leases(cfg)), ['device:tv'])   # another task's lease stays
+
+    def test_a_young_or_live_run_is_not_orphaned(self):
+        from tutti import intake
+        cfg = self.cfg(orphan_minutes=60)
+        for at, alive_pid in ((T0 + 30 * 60, False), (T0 + 2 * H, True)):
+            t, (p1, p2, p3), alive = self.orphan_world(cfg, alive_pid)
+            with p1, p2, p3:
+                autopilot.collect(cfg, {'tasks': [t]}, at, alive)
+            self.assertEqual((t['status'], t['attempts']), ('running', []))
+        self.assertIn('device:tab', intake.read_leases(cfg))
+
+    def test_orphan_minutes_zero_is_off_and_below_zero_is_refused(self):
+        self.assertEqual(needs.errors({'autopilot': {'orphan_minutes': 0}}), [])
+        self.assertIn('orphan_minutes', needs.errors({'autopilot': {'orphan_minutes': -1}})[0])
+
     def test_remote_no_report_stays_held_after_local_reboot(self):
         cfg = self.cfg()
         t = task(status='running', run='1700000000-1', step='a', started=T0, boot='old', job_bridge='client')

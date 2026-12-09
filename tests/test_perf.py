@@ -1,12 +1,14 @@
 """Token and runtime savings: compacted output for agents, shared ssh connections, automatic compaction of a context."""
 import io
+import json
 import os
 import socket
 import tempfile
+import time
 import unittest
 from unittest import mock
 
-from tutti import autocompact, autopilot, compact, config, controls, dashboard, delegate, remote, workers
+from tutti import autocompact, autopilot, backlog, compact, config, controls, dashboard, delegate, remote, workers
 
 
 class CompactTest(unittest.TestCase):
@@ -289,6 +291,99 @@ class AutocompactTest(unittest.TestCase):
         self.addCleanup(os.unlink, f.name)
         out = jobfacts.transcript_tokens(f.name)
         self.assertEqual((out['context'], out['model']), (10, 'claude-opus-5-5'))
+
+
+class BackgroundState(unittest.TestCase):
+    """t956: the live /api/state took 7.8 s, every request assembling the household's files itself. The dashboard's cache
+    now serves its last answer at once and assembles the next in one background thread."""
+
+    def test_a_stale_answer_is_served_at_once_while_one_thread_assembles_the_next(self):
+        import threading
+        t, gate, calls = [0.0], threading.Event(), []
+        c = dashboard.StateCache(clock=lambda: t[0], background=True)
+
+        def snap():
+            calls.append(1)
+            if len(calls) > 1:
+                gate.wait(10)   # a slow assembly: the requests below must not wait for it
+            return {'n': len(calls)}
+        fake = SimpleCollector(None)
+        fake.snapshot = snap
+        first = c.get(fake)   # the very first answer: nothing to serve yet, assembled while it waits
+        t[0] += dashboard.STATE_FRESH
+        self.assertEqual([c.get(fake) for _ in range(5)], [first] * 5)   # stale, served at once; one assembly started
+        self.assertEqual((len(calls), c.stats['stale']), (2, 5))
+        gate.set()
+        for th in [x for x in threading.enumerate() if x.name == 'tutti-state']:
+            th.join(10)
+        self.assertNotEqual(c.get(fake)[1], first[1])   # the background answer is in
+
+    def test_an_admin_change_is_never_answered_with_an_older_state(self):
+        t, n = [0.0], [0]
+        c = dashboard.StateCache(clock=lambda: t[0], background=True)
+
+        def snap():
+            n[0] += 1
+            return {'n': n[0]}
+        fake = SimpleCollector(None)
+        fake.snapshot = snap
+        first = c.get(fake)
+        c.invalidate()
+        self.assertNotEqual(c.get(fake)[1], first[1])   # assembled now, not served stale
+        c.rebuild(fake, c.gen - 1)   # a background assembly begun before the change is dropped
+        self.assertEqual(c.stats['built'], 2)
+        holder = SimpleCollector(None)
+        holder.state_cache = c
+        dashboard.changed(holder, 403)   # a refused POST changed nothing
+        self.assertFalse(c.dirty)
+        dashboard.changed(holder, 200)
+        self.assertTrue(c.dirty)
+        dashboard.changed(SimpleCollector(None), 200)   # no cache yet: nothing to do
+
+    def test_a_failing_background_assembly_keeps_the_last_answer(self):
+        c = dashboard.StateCache(clock=lambda: 0.0, background=True)
+        c.body, c.etag, c.at = b'{}', 'W/"x"', 0.0
+        fake = SimpleCollector(None)
+        fake.snapshot = lambda: 1 / 0
+        with mock.patch.object(dashboard.telemetry, 'capture_exception') as seen:
+            c.rebuild(fake, c.gen)
+        self.assertEqual((c.body, c.building, seen.call_count), (b'{}', False, 1))
+
+    def test_a_large_household_is_answered_fast_once_the_round_assembled_it(self):
+        """A realistic large state (700 backlog tasks, 3000 usage readings, 2000 job log lines): the probe round's
+        assembly answers the first page, and a request past STATE_FRESH is served without assembling again."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cfg = config.normalise({'project': {'state': tmp.name},
+                                'workers': {'agy': {'kind': 'cli', 'command': ['agy', '{prompt}']}},
+                                'accounts': {f'a{i}': {'worker': 'agy', 'window': '5h'} for i in range(12)}})
+        cfg['_path'] = os.path.join(tmp.name, 'config.yaml')
+        from tutti import delegate, state
+        with backlog.locked(cfg) as d:
+            for i in range(700):
+                backlog.add(d, {**backlog.new_task('tutti', f'task {i} ' + 'x' * 120), 'notes': ['n' * 300] * 4})
+        with open(state.usage_log_path(cfg), 'w', encoding='utf8') as f:
+            for i in range(3000):
+                f.write(json.dumps({'at': f'2026-12-0{1 + i % 8}T{i % 24:02d}:00:00+00:00', 'account': f'a{i % 12}',
+                                    'used': i % 100, 'source': 'reader'}) + '\n')
+        with open(os.path.join(tmp.name, delegate.RUN_LOG), 'w', encoding='utf8') as f:
+            for i in range(2000):
+                f.write(json.dumps({'run': f'r{i}', 'worker': 'agy', 'rc': 0, 'at': 1796000000.0 + i, 'task': 'x' * 80}) + '\n')
+        c = dashboard.Collector(cfg, probe_fn=lambda m: None, available_fn=lambda w: True)
+        c.save_snapshot()   # what the probe loop does every round
+        cache = c.state_cache
+        cache.at -= dashboard.STATE_FRESH   # stale
+        built = cache.stats['built']
+        start = time.monotonic()
+        code, body, _ = dashboard.state_response(c, {})
+        took = time.monotonic() - start
+        self.assertEqual(code, 200)
+        self.assertIn(b'"generated_at"', body)
+        self.assertLess(took, 1.0)
+        for th in __import__('threading').enumerate():
+            if th.name == 'tutti-state':
+                th.join(30)
+        self.assertEqual(cache.stats['built'], built + 1)   # assembled again, behind the request
 
 
 class SimpleCollector:

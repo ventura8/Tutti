@@ -112,6 +112,11 @@ fails. The card shows how many answer and each failure with why; each failure is
 learns what the live instance found. The record is `<state>/selftest.json`. The mock suite holds every page route to the
 same 5 s, `/api/state` twice (before and past its cache) (`tests/e2e/test_ui.py`, t833).
 
+`/api/state` never makes a request wait for the household's files (t956): assembling it reads every log and record (4 to
+8 s on a real household), so the probe round's assembly answers the first page, a stale answer (over 1 s old) is served at
+once while one background thread assembles the next, and only an admin's change (any POST that succeeds) makes the next
+request assemble it fresh. A request takes milliseconds; the data is at most one assembly old.
+
 ## Tasks
 
 The **Tasks** tab (`#tasks`, t307, `tutti/tasklist.py`, `tutti/web/tasks.js`) lists every backlog task in one subtab per

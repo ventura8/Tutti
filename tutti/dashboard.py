@@ -351,7 +351,10 @@ class Collector:
         data only (it is what /api/state sends every signed-in viewer); a write that fails changes nothing else."""
         path = os.path.join(config.state_dir(self.cfg), self.SNAPSHOT_FILE)
         try:
-            data = safe_json(self.snapshot())
+            data, etag = StateCache.assemble(self)
+            cache = state_cache(self)
+            with cache.lock:   # the round's assembly also answers /api/state: the first page never waits for one (t956)
+                cache.keep(data, etag)
             fd = os.open(path + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, 'wb') as f:
                 f.write(data)
@@ -1103,24 +1106,59 @@ GZIP_FROM = 1024    # bytes: a smaller answer goes as it is
 
 
 class StateCache:
-    """The last /api/state body with its ETag, shared for STATE_FRESH seconds. Counts what it served, for measurements."""
+    """The last /api/state body with its ETag, shared for STATE_FRESH seconds. Counts what it served, for measurements.
+    With `background` (the dashboard's own, t956) a stale answer is served at once while one thread assembles the next: the
+    assembly reads every file and log of the household (seconds on real data), so no request waits for it. Only the first
+    answer, and the first after an admin's change (`invalidate`), is assembled while the request waits."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, background=False):
         self.clock, self.lock = clock, threading.Lock()
         self.at, self.body, self.etag, self.zipped = None, b'', '', None
-        self.stats = {'built': 0, 'served': 0, 'not_modified': 0, 'gzip': 0}
+        self.background, self.building, self.dirty, self.gen = background, False, False, 0
+        self.stats = {'built': 0, 'served': 0, 'not_modified': 0, 'gzip': 0, 'stale': 0}
+
+    @staticmethod
+    def assemble(collector):
+        snap = collector.snapshot()
+        # the ETag leaves out generated_at, so an answer whose data did not change keeps its tag (a 304)
+        stable = safe_json({k: v for k, v in snap.items() if k != 'generated_at'})
+        return safe_json(snap), 'W/"' + hashlib.sha256(stable).hexdigest()[:20] + '"'
+
+    def keep(self, body, etag):
+        self.body, self.etag = body, etag
+        self.zipped, self.at, self.dirty = None, self.clock(), False
+        self.stats['built'] += 1
 
     def get(self, collector):
         with self.lock:
-            if self.at is None or self.clock() - self.at >= STATE_FRESH:
-                snap = collector.snapshot()
-                self.body = safe_json(snap)
-                # the ETag leaves out generated_at, so an answer whose data did not change keeps its tag (a 304)
-                stable = safe_json({k: v for k, v in snap.items() if k != 'generated_at'})
-                self.etag = 'W/"' + hashlib.sha256(stable).hexdigest()[:20] + '"'
-                self.zipped, self.at = None, self.clock()
-                self.stats['built'] += 1
+            stale = self.at is None or self.dirty or self.clock() - self.at >= STATE_FRESH
+            if stale and self.background and self.at is not None and not self.dirty:
+                self.stats['stale'] += 1
+                if not self.building:
+                    self.building = True
+                    threading.Thread(target=self.rebuild, args=(collector, self.gen), name='tutti-state', daemon=True).start()
+            elif stale:
+                self.keep(*self.assemble(collector))
             return self.body, self.etag
+
+    def rebuild(self, collector, gen):
+        """The background assembly: outside the lock, so requests keep getting the last answer meanwhile; dropped when an
+        admin's change came in between (that request assembled a newer one itself)."""
+        try:
+            body, etag = self.assemble(collector)
+            with self.lock:
+                if gen == self.gen:
+                    self.keep(body, etag)
+        except Exception as e:  # the last answer stays; the next request tries again
+            telemetry.capture_exception(type(e), e, e.__traceback__, where='dashboard-state')
+        finally:
+            with self.lock:
+                self.building = False
+
+    def invalidate(self):
+        """An admin's change: the next answer is assembled fresh, never one from before it."""
+        with self.lock:
+            self.dirty, self.gen = True, self.gen + 1
 
     def gzipped(self, etag):
         """The gzipped body of the answer `etag` names, or None when another request built a newer one in between."""
@@ -1149,10 +1187,25 @@ def takes_gzip(accept):
     return found.get('gzip', found.get('*', 0.0)) > 0
 
 
+def state_cache(collector):
+    """The collector's /api/state cache, made on first use (background assembly, t956)."""
+    cache = collector.__dict__.get('state_cache')
+    if cache is None:
+        cache = collector.__dict__.setdefault('state_cache', StateCache(background=True))
+    return cache
+
+
+def changed(collector, code):
+    """After a POST: one that succeeded makes the page's next /api/state show what it changed (t956)."""
+    cache = collector.__dict__.get('state_cache')
+    if code < 400 and cache is not None:
+        cache.invalidate()
+
+
 def state_response(collector, headers):
     """(status, body, extra headers) for GET /api/state: 304 when the page already has this answer (If-None-Match), the
     body gzipped when the browser takes it. The page then only parses and renders an answer that changed."""
-    cache = collector.__dict__.setdefault('state_cache', StateCache())
+    cache = state_cache(collector)
     body, etag = cache.get(collector)
     cache.stats['served'] += 1
     extra = {'ETag': etag, 'Vary': 'Accept-Encoding'}
@@ -1378,6 +1431,7 @@ def make_handler(collector, token):
             code, answer, extra = reported('dashboard-post', any_post, getattr(self.server, 'auth', None), collector, self.headers,
                                            path, self.server.server_address[1], token, read)
             gone = hostapi.deprecation(self.path.split('?', 1)[0])
+            changed(collector, code)
             answer_post(self, code, answer, {**(extra or {}), **gone} if gone else extra)
 
     return Handler

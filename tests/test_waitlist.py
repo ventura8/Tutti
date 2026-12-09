@@ -87,6 +87,36 @@ let TOKEN = '', refresh = async () => {}, showBanner = () => {};
         self.assertIn('Run now', out[0])
         self.assertEqual(out[1], '1 running · 3 queued')
 
+    def test_a_queued_shard_brings_its_own_facts_scrubbed_and_bounded(self):   # t237
+        sh = {'status': 'queued', 'target': 'pixel9pro', 'tests': ['a', 'b'], 'env': {'X': '1'}, 'note': '',
+              'command': 'run --token ghp_' + 'a' * 36, **{f'f{i:02}': i + 1 for i in range(30)}}
+        items = waitlist.shard_items(self.cfg, {'projects': {'Tutti': {'shards': {'s1': sh, 's2': {'status': 'running'}}}}})
+        self.assertEqual([i['id'] for i in items], ['s1'])
+        facts = dict(items[0]['facts'])
+        self.assertEqual((facts['Shard'], facts['Target'], facts['Tests']), ('s1', 'pixel9pro', 'a, b'))
+        self.assertNotIn('Env', facts)
+        self.assertNotIn('Note', facts)
+        self.assertNotIn('a' * 36, facts['Command'])
+        self.assertEqual(len(items[0]['facts']), waitlist.SHARD_FACTS)
+
+    def test_a_shard_and_a_board_task_open_on_the_page(self):   # t237
+        with open(os.path.join(dashboard.WEB, 'queue.js'), encoding='utf8') as f:
+            src = f.read()
+        stub = ('function el(tag, attrs, ...kids) { return { tag, attrs: attrs || {}, kids: kids.flat() }; }\n'
+                "function text(n) { return typeof n === 'string' ? n : n ? "
+                "[(n.attrs || {}).text || '', ...(n.kids || []).map(text)].join(' ') : ''; }\n")
+        shard = {'kind': 'shard', 'id': 's1', 'title': 'test shard s1', 'size': 'shard', 'to': 'pixel', 'eta': 'soon', 'why': 'idle',
+                 'actions': [], 'facts': [['Shard', 's1'], ['Target', 'pixel']]}
+        board = {'linked': 1, 'lanes': [{'name': 'Ready', 'items': [{'id': 't9', 'title': 'Board task', 'why': '', 'depends_on': [],
+                                                                     'needed_by': [], 'group': []}]}]}
+        js = (f'{stub}\n{src}\nconst row = queueItem({json.dumps(shard)}, []); const b = boardNodes({json.dumps(board)});\n'
+              'const find = (n, tag) => !n || typeof n !== "object" ? null : n.tag === tag ? n\n'
+              '    : (n.kids || []).map((k) => find(k, tag)).find(Boolean);\n'
+              'console.log(JSON.stringify([find(row, "details") ? text(row) : null, find(b[1], "details") ? text(b[1]) : null]));')
+        out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertIn('Target pixel', out[0])
+        self.assertIn('t9 · Board task', out[1])
+
 
 if __name__ == '__main__':
     unittest.main()

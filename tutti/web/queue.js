@@ -92,7 +92,15 @@ function queueItem(it, ladder) {
     const note = el('p', { class: 'row__note', text: `${it.kind} ${it.id} · size ${it.size} · goes to ${it.to} · starts ${it.eta}` });
     const why = el('p', { class: 'row__note', 'data-why': '', text: `Waiting: ${it.why}` });
     const tail = acts.length ? el('div', { class: 'row__stats' }, ...acts) : '';
-    if (it.kind !== 'task') return el('div', { class: 'row', 'data-queued': it.id, 'data-kind': it.kind }, el('div', { class: 'row__name', text: `${it.title}` }), note, why, tail);
+    if (it.kind !== 'task') {
+        // t237: a shard (or any item that brings its own facts) opens to them; the rest stay plain rows
+        const head = (it.facts || []).length ? el('details', { class: 'qitem', open: typeof ui === 'object' && ui.open?.has(`${it.kind}:${it.id}`),
+            ontoggle: (e) => { if (typeof ui === 'object' && ui.open) { if (e.currentTarget.open) ui.open.add(`${it.kind}:${it.id}`); else ui.open.delete(`${it.kind}:${it.id}`);
+                if (typeof saveUi === 'function') saveUi(); } } },
+            el('summary', { class: 'row__name', text: it.title, 'aria-label': `${it.title}. Show everything it has` }),
+            el('div', { class: 'qdetail' }, detailList(it.facts))) : el('div', { class: 'row__name', text: `${it.title}` });
+        return el('div', { class: 'row', 'data-queued': it.id, 'data-kind': it.kind }, head, note, why, tail);
+    }
     const key = `task:${it.id}`;
     const open = typeof ui === 'object' && ui.open?.has(key);
     const body = el('div', { class: 'qdetail' });
@@ -158,12 +166,19 @@ function renderQueue(s) {
     }
 }
 
+// t237: a board task opens to everything it has, like a queued one (read from /api/task/<id> when opened)
+function boardTask(t) {
+    const body = el('div', { class: 'qdetail', 'data-head-level': 'h4' });
+    return el('details', { class: 'qitem', ontoggle: (e) => { if (e.currentTarget.open && typeof loadTaskDetail === 'function') void loadTaskDetail(t.id, body); } },
+        el('summary', { class: 'row__name', text: `${t.id} · ${t.title}`, 'aria-label': `${t.id}: ${t.title}. Show everything it has` }), body);
+}
+
 // the Queued card's Board (t243): Blocked, Ready and Grouped lanes, each task with what it waits for and who needs it
 function boardNodes(b) {
     const lanes = (b.lanes || []).map((lane) => el('section', { class: 'board__lane', 'aria-label': `${lane.name} (${lane.items.length})` },
         el('h3', { class: 'qdetail__head', text: `${lane.name} (${lane.items.length})` }),
         lane.items.length ? el('ul', {}, ...lane.items.map((t) => el('li', { 'data-board': t.id },
-            el('span', { class: 'row__name', text: `${t.id} · ${t.title}` }),
+            boardTask(t),
             ...[t.why && `Waiting: ${t.why}`, t.depends_on.length && `Depends on ${t.depends_on.join(', ')}`,
                 (t.chain || []).join() !== t.depends_on.join() && (t.chain || []).length && `Whole chain first: ${t.chain.join(', ')} (about ${t.chain_hours} h)`,
                 t.needed_by.length && `Needed by ${t.needed_by.join(', ')}`, t.group.length && `Goes with ${t.group.join(', ')}`]

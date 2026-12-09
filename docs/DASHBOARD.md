@@ -251,7 +251,8 @@ where, why it failed, who ran it, how long it took, its run and, behind **Log ta
 colour codes removed), its last 8 notes, **Who runs it** (t245: the autopilot's own order for it now, first choice then the ranked backups it falls to on a failure, the steps it will not use again because they failed the same way twice, and why) and its **Dependencies** (what it depends on, its group, merges, who needs it; t243). They are read from `GET /api/task/<id>` when the row opens, not sent in every
 state poll, with credentials replaced. A task under **Needs you** (needing a person, or to review) has **All details**,
 which opens the same view. **Board** (t243, above the list) opens to the queued tasks in **Blocked**, **Ready**
-and **Grouped** lanes, each with why it waits, what it depends on, what needs it and its group (`GET /api/board`). Running jobs open the same way to their log (above).
+and **Grouped** lanes, each with why it waits, what it depends on, what needs it and its group (`GET /api/board`). Each task on the Board opens to the same view too, and a queued test shard opens to its own fields (status, target,
+why, tests, command and the rest, at most 16, credentials replaced; t237). Running jobs open the same way to their log (above).
 **Idle with work** (t254, `tutti/idlecheck.py`): each new case (who had room, how many waited, the top reason) is kept in
 `<state>/idle-with-work.json` (last 500) and the last 5 show under the note, newest first. Above the list, a note whenever a machine has a free slot (its share,
 presence, quiet hours and heat already counted) or an account is behind its pace (not in panic, not paused) while tasks wait. It names each one with

@@ -40,6 +40,26 @@ def task_items(cfg, tasks, last):
     return out
 
 
+SHARD_FACTS = 16   # a shard's opened row (t237): at most this many of its own fields, each cut
+SHARD_FIRST = ('status', 'target', 'why', 'tests', 'command', 'run', 'device', 'machine', 'attempts', 'created', 'started')
+
+
+def shard_facts(key, sh):
+    """[[label, value]] of a queued shard's own fields (t237): its key first, then its scalar fields in name order, credentials
+    replaced and each cut; the fields a person looks for first (`SHARD_FIRST`), then the rest by name; lists are joined, nested
+    maps left out."""
+    from . import scrub
+    rows = [['Shard', key]]
+    for name in sorted(sh, key=lambda n: (SHARD_FIRST.index(n) if n in SHARD_FIRST else len(SHARD_FIRST), n)):
+        v = sh[name]
+        if isinstance(v, (list, tuple)):
+            v = ', '.join(str(x) for x in v if not isinstance(x, (dict, list)))
+        if isinstance(v, dict) or v in (None, '', []):
+            continue
+        rows.append([name.replace('_', ' ').capitalize(), scrub.secrets_only(str(v))[:200]])
+    return rows[:SHARD_FACTS]
+
+
 def shard_items(cfg, st):
     out = []
     for pname, p in (st.get('projects') or {}).items():
@@ -48,7 +68,8 @@ def shard_items(cfg, st):
                 continue
             out.append({**_project(cfg, pname), 'kind': 'shard', 'id': key, 'title': f'test shard {key}', 'size': 'shard',
                         'to': sh.get('target') or 'the next free device or machine', 'eta': 'when a device or machine is idle',
-                        'why': sh.get('why') or 'waits for an idle device or machine (Keep busy)', 'actions': []})
+                        'why': sh.get('why') or 'waits for an idle device or machine (Keep busy)', 'actions': [],
+                        'facts': shard_facts(key, sh)})
     return out
 
 

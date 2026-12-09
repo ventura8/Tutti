@@ -74,6 +74,9 @@ DEFAULTS = {
                          {'name': 'cursor', 'authors': ['cursor[bot]'], 'branch_prefixes': ['cursor/'],
                           'match': r'\bbump\b|\bupgrade\b|\bdependenc|\bcve-|\bghsa-|vulnerab'}],
                 'scanners': [{'name': 'cursor', 'authors': ['cursor[bot]']}, {'name': 'greptile', 'authors': ['greptile-apps[bot]']}]},
+    # dependabot: auto-merge policy for Dependabot pull requests (patch, minor or none; default minor).
+    # Major-version bumps are refused unless the pull request carries the `owner-approved` label.
+    'dependabot': {'auto_merge': 'minor'},
     # pacing: the owner's own prompting (tutti/owner.py): the weekly schedule that seeds the learned weekday x hour profile
     # (days, hours of the reserve window, the local window, points per owner hour, the UTC offset; None: this computer's),
     # the mode (auto, active, away, vacation-until-YYYY-MM-DD), the owner hours with no rise after which auto says away,
@@ -788,7 +791,19 @@ def _project_errors(cfg, name, p):
         errs.append(f'projects.{name}.priority is {pr!r}: a whole number, 0 for the most important project, 1 for the next')
     if 'repo' in p and not (isinstance(p['repo'], str) and re.fullmatch(r'[\w.-]+/[\w.-]+', p['repo'])):
         errs.append(f'projects.{name}.repo is {p["repo"]!r}: the GitHub repository as owner/name, e.g. octo/my-app')
+    errs.extend(_queued_check_errors(cfg, name, p))
     return errs
+
+
+def _queued_check_errors(cfg, name, project):
+    errors = []
+    machine = project.get('queued_check_machine')
+    if machine is not None and (not isinstance(machine, str) or machine not in cfg['machines']):
+        errors.append(f'projects.{name}.queued_check_machine is unknown: choose a configured household worker')
+    minutes = project.get('queued_check_minutes', 30)
+    if type(minutes) is not int or minutes < 0:
+        errors.append(f'projects.{name}.queued_check_minutes is invalid: use a non-negative whole number of minutes')
+    return errors
 
 
 def target_errors(key, v):

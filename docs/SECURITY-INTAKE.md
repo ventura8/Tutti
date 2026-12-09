@@ -69,3 +69,13 @@ export or email digest that `tutti/depbots.py` can ingest directly:
   - **Decision:** Keep reading Greptile findings from open pull request review comments (`greptile-apps[bot]`) through `gh`,
     because Tutti holds no third-party API tokens of its own and does not require a public webhook endpoint. If an owner later
     wants dashboard-only findings beyond open pull requests, that would require an explicit opt-in credentialed adapter.
+## Dependabot auto-merge policy
+
+`dependabot.auto_merge` controls which Dependabot pull requests Tutti automation (`tutti/fill.py`, `tutti/selfimprove.py`)
+may auto-merge: `patch`, `minor` (default), or `none`.
+
+- Major-version bumps are always refused unless the pull request carries the `owner-approved` label.
+- When `dependabot.auto_merge` is `patch`, minor and major bumps wait for `owner-approved`; when `none`, every Dependabot
+  pull request waits for `owner-approved`.
+- Whenever Tutti refuses to auto-merge a Dependabot pull request under this policy, it leaves the pull request open and
+  posts a comment stating that it waits for the owner.

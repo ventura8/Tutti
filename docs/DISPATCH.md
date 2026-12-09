@@ -224,7 +224,8 @@ Every device run is a device session (`devices.external_wrap`, `tutti/prep.py`).
    - TV: screensaver off, screen on for 30 min, media volume (Cast plays on it) about 10 %.
 3. **Awake and unlocked.** The screen is woken and a swipe lock dismissed; while the run is active a harmless key
    (`input keyevent KEYCODE_UNKNOWN`) goes every 15 s, because the phone's admin policy caps the screen timeout at 5 min.
-   The loop stops with the run.
+   At teardown Tutti signals the monitor group, allows two seconds for helpers to exit,
+   kills any survivors and waits for the monitor.
 4. **The start check.** `tutti: device ready` is printed; within 2 minutes the run must show a test running (the
    suite's `started` pattern, else any output after the marker), or it is stopped and queued again.
 5. **Release only when every user is done.** When the run ends, however it ends, the keep-awake loop stops and its lock

@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-from . import backlog, config, github, insights, remote, review, telemetry
+from . import backlog, config, depbots, github, insights, remote, review, telemetry
 
 FILE = 'self-improve.json'
 SOURCES = ('sentry', 'insight', 'report')
@@ -312,7 +312,8 @@ def open_threads(repo, number, run=github.run):
 
 def pr_state(repo, number, run=github.run):
     pr = gh_json(['pr', 'view', str(number), '--repo', repo, '--json',
-                  'state,isDraft,reviewDecision,mergeable,statusCheckRollup,baseRefName,headRefOid'], run)
+                  'state,isDraft,reviewDecision,mergeable,statusCheckRollup,baseRefName,headRefOid,title,author,headRefName,labels'],
+                 run)
     if pr is None:
         return None
     count = open_threads(repo, number, run)
@@ -388,6 +389,19 @@ def ask_ready(cfg, t, pol, number, key, reviews, now, spawn):
     return f'{t["id"]}: ready-to-merge reviews asked on {key}'
 
 
+def _dependabot_hold(cfg, t, st, pol, number, key, pr, now, run):
+    """True when Dependabot auto-merge policy refuses this PR (posting the waiting comment once)."""
+    ok, why = depbots.may_auto_merge(cfg, pr, t)
+    if ok:
+        return False
+    t['self_improve'] = why
+    commented = st.setdefault('dependabot_commented', {})
+    if key not in commented:
+        depbots.comment_waiting_for_owner(number, why, repo=pol['repo'], run=run)
+        commented[key] = now
+    return True
+
+
 def advance(cfg, t, st, now, run=github.run, spawn=subprocess.Popen):
     """One self-improvement task in review with a pull request: ask for reviews once, then merge when the gates allow."""
     pol = policy_of_repo(cfg, t['repo'])
@@ -420,6 +434,8 @@ def advance(cfg, t, st, now, run=github.run, spawn=subprocess.Popen):
         return ready
     if not pr.get('headRefOid'):
         t['self_improve'] = 'GitHub did not say which commit the pull request is at: not merged; the next round looks again'
+        return None
+    if _dependabot_hold(cfg, t, st, pol, number, key, pr, now, run):
         return None
     return merge_now(t, st, pol, number, key, pr['headRefOid'], now, run)
 

@@ -8,6 +8,8 @@ import re
 import threading
 import time
 
+from . import queuedcheck
+
 CACHE_SECONDS = 120
 VERSION = re.compile(r'\b(\d+\.\d+\.\d+(?:-[\w.]+)?)\b')
 JQ = ('[.[] | {number, title, url, branch: .headRefName, draft: .isDraft, decision: .reviewDecision, '
@@ -62,7 +64,8 @@ def pr_items(data):
         found = VERSION.findall(p.get('title') or '')   # the last one: "fix the items of 0.1.8 (0.1.10)" releases 0.1.10
         url = p.get('url') if str(p.get('url') or '').startswith('https://') else None   # the page links only https addresses
         out.append({'number': p.get('number'), 'title': p.get('title') or '', 'url': url, 'branch': p.get('branch'),
-                    'draft': bool(p.get('draft')), 'release': found[-1] if found else None, 'ci': ci, 'ci_detail': detail,
+                    'draft': bool(p.get('draft')), 'release': found[-1] if found else None, 'ci': ci,
+                    'ci_detail': p.get('queue_note') or detail,
                     'review': review_state(p.get('decision'), p.get('reviews'))})
     out.sort(key=lambda x: (x['release'] is None, -(x['number'] or 0)))
     return out
@@ -86,7 +89,7 @@ def latest(repo, hub=None):
         return []
 
 
-def repo_prs(repo, list_fn=gh_list, clock=time.time):
+def repo_prs(repo, list_fn=gh_list, clock=time.time, cfg=None, project=None):
     """{items, error} for one repository, cached for CACHE_SECONDS; a failure keeps the last items and names the problem."""
     now = clock()
     with _lock:
@@ -94,7 +97,9 @@ def repo_prs(repo, list_fn=gh_list, clock=time.time):
     if hit and now - hit[0] < CACHE_SECONDS:
         return hit[1]
     try:
-        value = {'items': pr_items(list_fn(repo)), 'error': None, 'releases': latest(repo) if list_fn is gh_list else []}
+        rows = list_fn(repo)
+        error = queuedcheck.annotate(cfg, project, repo, rows, now)
+        value = {'items': pr_items(rows), 'error': error, 'releases': latest(repo) if list_fn is gh_list else []}
     except OSError as e:
         value = {'items': (hit[1]['items'] if hit else []), 'error': str(e), 'releases': hit[1].get('releases', []) if hit else []}
     with _lock:
@@ -108,7 +113,7 @@ def all_prs(cfg, list_fn=gh_list, clock=time.time):
     for name, p in (cfg.get('projects') or {}).items():
         repo = (p or {}).get('repo')
         if repo:
-            out[name] = {'repo': repo, **repo_prs(repo, list_fn, clock)}
+            out[name] = {'repo': repo, **repo_prs(repo, list_fn, clock, cfg, p)}
     return out
 
 

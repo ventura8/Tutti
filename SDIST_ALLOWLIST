@@ -127,6 +127,7 @@ tests/test_browser.py
 tests/test_chat.py
 tests/test_chat_restart_guard.py
 tests/test_check_browser_install.py
+tests/test_check_cache.py
 tests/test_cli_argv.py
 tests/test_codewatch.py
 tests/test_computer_use.py
@@ -149,6 +150,7 @@ tests/test_deploykeys.py
 tests/test_deps.py
 tests/test_devclass.py
 tests/test_devicecard.py
+tests/test_device_monitor.py
 tests/test_devices.py
 tests/test_devpair.py
 tests/test_discovered.py
@@ -282,6 +284,7 @@ tests/test_watchdog_bind.py
 tests/test_week.py
 tests/test_welcome.py
 tests/test_winhelpers.py
+tests/test_workerstrip.py
 tests/test_workq.py
 tests/test_worktree.py
 tests/tmpdirs.py
@@ -422,6 +425,7 @@ tutti/priority.py
 tutti/procs.py
 tutti/projects.py
 tutti/qr.py
+tutti/queuedcheck.py
 tutti/quietmode.py
 tutti/readers.py
 tutti/recovery.py
@@ -531,11 +535,13 @@ tutti/web/userstab.js
 tutti/web/vpn.js
 tutti/web/welcome.js
 tutti/web/where.js
+tutti/web/workerstrip.js
 tutti/welcome.py
 tutti/winhelpers.py
 tutti/winsession.py
 tutti/wireguard.py
 tutti/workers.py
+tutti/workerstrip.py
 tutti/workq.py
 tutti/worktree.py
 tutti/yamledit.py

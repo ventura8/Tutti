@@ -148,3 +148,6 @@ of your project or secrets: describe the setup in general words.
 
 - **2026-11-18, t402:** Local checks waited behind an unrelated run's remote-copy lock. Local-only checks now run in their
   own worktrees without that lock; routed and mixed checks retain it.
+
+- Required Actions jobs can stay queued for hours when minutes run out. Projects can show the queue age and run the same check
+  on a household worker. See [queued Actions checks](DASHBOARD.md#queued-actions-checks).

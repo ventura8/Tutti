@@ -690,6 +690,7 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `depbots.group_trivial` | switch | `True` | Group small bumps: Green patch and minor bumps become one task per repo. | admin |
 | `depbots.bots` | yaml | `[{'name': 'dependabot', 'authors': ['dependabot[bot]'], 'branch_prefixes': ['dependabot/']}, {'name': 'cursor', 'authors': ['cursor[bot]'], 'branch_prefixes': ['cursor/'], 'match': '\\bbump\\b\|\\bupgrade\\b\|\\bdependenc\|\\bcve-\|\\bghsa-\|vulnerab'}]` | Dependency bots: Whose pull requests are dependency updates: name, authors, branch prefixes. | admin |
 | `depbots.scanners` | yaml | `[{'name': 'cursor', 'authors': ['cursor[bot]']}, {'name': 'greptile', 'authors': ['greptile-apps[bot]']}]` | Security scanners: Whose review comments are security findings: name, authors. | admin |
+| `dependabot.auto_merge` | choice | `'minor'` | Dependabot auto-merge: Maximum Dependabot bump Tutti may auto-merge (patch, minor or none); major bumps wait for the owner-approved label. | admin |
 | `autopilot.max_attempts` | number (attempts) | `12` | Most attempts: A task is parked after this many attempts in all. | admin |
 | `autopilot.quiet_hours` | timespans |  | Quiet hours: Local-time spans the autopilot must not run in. | admin |
 | `autopilot.fill_room` | switch | `True` | Fill free room: Free room on the trigger accounts is filled from the repos' TODOs, gaps and untested files. | admin |

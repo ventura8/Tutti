@@ -34,6 +34,8 @@ SOURCES = ('prs', 'dependabot', 'code-scanning', 'comments')
 PR_LIMIT = 500
 GROUP = 'Land the open patch and minor dependency bumps'
 VERSIONS = re.compile(r'from v?(\d+)(?:\.(\d+))?\S* to v?(\d+)(?:\.(\d+))?', re.I)
+AUTO_MERGE_POLICIES = ('patch', 'minor', 'none')
+OWNER_APPROVED_LABEL = 'owner-approved'
 
 
 def settings(cfg):
@@ -49,7 +51,81 @@ def errors(cfg):
                 errs.append(f'depbots.{kind}[{i}] needs name and authors (a list of GitHub logins, e.g. dependabot[bot])')
     if not isinstance(s.get('every_minutes', 360), (int, float)) or s.get('every_minutes', 360) < 15:
         errs.append(f'depbots.every_minutes is {s.get("every_minutes")!r}: a number of minutes, at least 15 (GitHub\'s rate limit)')
-    return errs
+    return errs + dependabot_errors(cfg)
+
+
+def dependabot_errors(cfg):
+    d = cfg.get('dependabot')
+    if d is None:
+        return []
+    if not isinstance(d, dict):
+        return ['dependabot must be a mapping (e.g. dependabot: {auto_merge: minor})']
+    mode = d.get('auto_merge', 'minor')
+    if mode not in AUTO_MERGE_POLICIES:
+        return [f'dependabot.auto_merge is {mode!r}: use patch, minor or none']
+    return []
+
+
+def auto_merge_policy(cfg):
+    return (cfg.get('dependabot') or {}).get('auto_merge', 'minor')
+
+
+def is_dependabot_pr(pr, task=None):
+    """True when `pr` (or its backlog `task`) is a Dependabot pull request."""
+    who = norm(((pr or {}).get('author') or {}).get('login'))
+    branch = (pr or {}).get('headRefName') or ''
+    return who == 'dependabot[bot]' or branch.startswith('dependabot/') or (task or {}).get('source') == 'depbot:dependabot'
+
+
+def has_label(pr, label=OWNER_APPROVED_LABEL):
+    target = label.lower()
+    for item in (pr or {}).get('labels') or []:
+        name = item.get('name') if isinstance(item, dict) else item
+        if str(name or '').lower() == target:
+            return True
+    return False
+
+
+def _policy_refusal(mode, kind):
+    if mode == 'none':
+        return f'dependabot.auto_merge is none: waiting for the owner (add the {OWNER_APPROVED_LABEL!r} label to approve)'
+    if kind == 'major':
+        return f'major-version Dependabot bump: waiting for the owner (add the {OWNER_APPROVED_LABEL!r} label to approve)'
+    if mode == 'patch' and kind != 'patch':
+        return (f'{kind} Dependabot bump exceeds dependabot.auto_merge=patch: waiting for the owner '
+                f'(add the {OWNER_APPROVED_LABEL!r} label to approve)')
+    return ''
+
+
+def may_auto_merge(cfg, pr, task=None):
+    """(ok, why) for auto-merging a Dependabot pull request under dependabot.auto_merge."""
+    if not is_dependabot_pr(pr, task) or has_label(pr, OWNER_APPROVED_LABEL):
+        return True, ''
+    why = _policy_refusal(auto_merge_policy(cfg), bump_kind((pr or {}).get('title') or (task or {}).get('title') or ''))
+    return (False, why) if why else (True, '')
+
+
+def _gh_kw(cwd):
+    return {'cwd': cwd, 'capture_output': True, 'text': True} if cwd else {'capture_output': True, 'text': True}
+
+
+def read_pr_meta(ref, repo=None, run=subprocess.run, cwd=None):
+    cmd = ['gh', 'pr', 'view', str(ref)] + (['--repo', repo] if repo else []) + ['--json', 'title,author,headRefName,labels']
+    res = run(cmd, **_gh_kw(cwd))
+    if res.returncode != 0:
+        return {}
+    try:
+        data = json.loads(res.stdout or '{}')
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def comment_waiting_for_owner(ref, why, repo=None, run=subprocess.run, cwd=None):
+    """Posts a pull request comment saying Tutti waits for the owner before merging."""
+    body = f'Tutti did not auto-merge this pull request because it waits for the owner: {why}.'
+    cmd = ['gh', 'pr', 'comment', str(ref)] + (['--repo', repo] if repo else []) + ['--body', body]
+    return run(cmd, **_gh_kw(cwd))
 
 
 def norm(login):

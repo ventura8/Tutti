@@ -359,6 +359,7 @@ main:
 # The dashboard's projects: named by their git remote; these entries name them and lend them machines, containers and a
 # Windows folder (a WSL machine's Windows processes, read over its plain ssh). Read-only: nothing is started or stopped.
 projects:
+  # On a trusted project, add queued_check_machine: builder (prefer the household NUC) and optionally queued_check_minutes: 30.
   # priority: 0 is the most important; the autopilot and fill_room share the work out by it (docs/AUTOPILOT.md, Priority)
   my-app: {match: 'my-app', containers: [my-app-], repo: octo/my-app, priority: 0,   # repo: its open pull requests, CI and reviews
            sentry: {org: octo, project: my-app}}   # a daily Sentry triage by a scout with sentry_triage (docs/SCOUTS.md)
@@ -453,3 +454,7 @@ welcome: {enabled: true}
 #   team: EX
 #   projects: {my-app: P-EX-1}
 #   state_map: {}
+
+# Dependabot auto-merge policy: patch, minor (default) or none.
+# Major-version bumps are refused unless the pull request carries the `owner-approved` label.
+dependabot: {auto_merge: minor}

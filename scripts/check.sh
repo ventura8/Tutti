@@ -5,12 +5,33 @@ cd "$(dirname "$0")/.."
 export TUTTI_TELEMETRY=off   # the smoke runs below are not usage: record nothing
 export TUTTI_OFFLINE=1      # nothing here asks GitHub (the releases-stuck check, tutti/stuck.py)
 export TUTTI_NO_DAEMONS=1   # no real keep-awake loop, tunnel or sleep inhibitor outlives a check (tutti/procs.py)
+cache_tmp=""
+check_tmp=""
+cleanup() {
+	if [ -n "$check_tmp" ]; then
+		rm -rf "$check_tmp"
+	fi
+	if [ -n "$cache_tmp" ]; then
+		rm -rf "$cache_tmp"
+	fi
+}
+trap cleanup EXIT
 # the dev tools (Playwright, axe, shellcheck, ruff) from requirements-dev.txt: when this python3 lacks them (a machine's system Python, a
 # work-queue job), a venv of their own in the cache, installed with hashes and reused (t75/t76/t89, 2026-11-16)
 # ruff too (t958): a machine without it skipped the lint CI runs, so a local pass could still fail on CI
 if ! python3 -c 'import playwright, axe_playwright_python' 2> /dev/null || ! command -v shellcheck > /dev/null || \
 	! command -v ruff > /dev/null; then
-	venv="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/tutti/check-venv"
+	# a private cache: never a shared path under /tmp when HOME is unset (security note on #4226)
+	if [ -n "${XDG_CACHE_HOME:-}" ]; then
+		cache_dir="$XDG_CACHE_HOME"
+	elif [ -n "${HOME:-}" ]; then
+		cache_dir="$HOME/.cache"
+	else
+		cache_tmp="$(mktemp -d)"
+		chmod 700 "$cache_tmp"
+		cache_dir="$cache_tmp"
+	fi
+	venv="$cache_dir/tutti/check-venv"
 	if ! [ -x "$venv/bin/python3" ] || ! "$venv/bin/python3" -m pip --version > /dev/null 2>&1; then
 		rm -rf "$venv"
 		python3 -m venv "$venv"
@@ -29,9 +50,9 @@ fi
 shellcheck scripts/*.sh install/*.sh
 if command -v ruff > /dev/null; then ruff check . bin/tutti; else echo "ruff is not installed here: skipped (CI runs it)"; fi
 # its own temp folder, removed at the end: a test's leftovers never reach /tmp (tests/run.py fails a test that leaves any)
-TMPDIR="$(mktemp -d)"
+check_tmp="$(mktemp -d)"
+TMPDIR="$check_tmp"
 export TMPDIR
-trap 'rm -rf "$TMPDIR"' EXIT
 XDG_CONFIG_HOME="$(mktemp -d)" python3 tests/run.py   # never the owner's grok.env
 # the dashboard in a real browser, every tab: layout, accessibility, roles (docs/TESTING.md, *Browser tests*). A hard gate:
 # Playwright and axe come from requirements-dev.txt; the browser is fetched once (on CI with its system libraries).

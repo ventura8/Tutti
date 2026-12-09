@@ -7,8 +7,6 @@ from unittest.mock import Mock, patch
 
 from tutti import config, deploykeys
 
-
-
 FAKE_KEYGEN = '''#!/bin/sh
 # a stand-in for ssh-keygen: the test must not depend on the host having openssh-client (a check image may lack it)
 while [ $# -gt 1 ]; do [ "$1" = -f ] && f=$2; shift; done

@@ -462,6 +462,16 @@ class Wrapper(Base):
                   {'kind': 'command', 'name': 'test', 'action': '', 'rc': 3, 'outcome': 'failed', 'ts': '2099-01-01'}]
         self.assertEqual({f['name'] for f in insights.summary(events, now=None)['most_failing']}, {'test'})
 
+    def test_a_command_that_waits_by_design_is_never_slowest(self):
+        # `tutti wait run` lasts as long as the run it waits for: its p90 of 1620 s filed a "reduce its latency" task (t883)
+        def ev(name, action, s):
+            return {'kind': 'command', 'name': name, 'action': action, 'rc': 0, 'seconds': s, 'ts': '2099-01-01'}
+        events = [ev('wait', 'run', 1620), ev('dashboard', '', 90000), ev('mcp', '', 5000), ev('quiet', 'wait', 600),
+                  ev('quiet', 'status', 2), ev('dispatch', 'build', 300), ev('waiting', '', 50)]
+        s = insights.summary(events, now=None)
+        self.assertEqual([r['name'] for r in s['slowest']], ['dispatch build', 'waiting', 'quiet status'])
+        self.assertIn({'name': 'wait run', 'runs': 1}, s['most_used'])   # still counted as used
+
     def test_a_crash_is_captured_and_raised_again(self):
         def boom(_argv):
             raise ZeroDivisionError('x')

@@ -95,7 +95,8 @@ last send problem.
 ## The report
 
 `tutti telemetry report [--days 7] [--json]` and the dashboard's **Insights** card read only the local events: the most
-used commands, the slowest (median and p90), the most failing, quota wasted on failed autopilot attempts and delegated runs
+used commands, the slowest (median and p90; commands that wait or serve by design, `wait`, `dashboard`, `mcp`, `tunnel`
+and `quiet wait`, are left out), the most failing, quota wasted on failed autopilot attempts and delegated runs
 (per tool, with minutes), stall causes, why tasks were parked, escalations, crashes by type and place, and dashboard use.
 
 ## Self-improvement

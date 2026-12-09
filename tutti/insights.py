@@ -7,6 +7,15 @@ TOP = 5
 FAILED = ('failed', 'error', 'crash', 'config_error', 'interrupted', 'timeout', 'stall')
 
 
+# commands whose run time is the time they wait or serve by design (`tutti wait run` lasts as long as the run it waits for, a
+# dashboard as long as it is up): never "slow", so Insights files no latency task for them (t883)
+WAITING = ('wait', 'dashboard', 'mcp', 'tunnel', 'quiet wait')
+
+
+def waits_by_design(name):
+    return any(name == w or name.startswith(w + ' ') for w in WAITING)
+
+
 def since_iso(days, now=None):
     now = now or datetime.now(timezone.utc)
     return (now - timedelta(days=days)).isoformat(timespec='seconds')
@@ -39,7 +48,7 @@ def commands(events):
         runs[n] += 1
         if e.get('outcome') in FAILED or (e.get('outcome') != 'answer' and isinstance(e.get('rc'), int) and e['rc'] not in (0, None)):
             fails[n] += 1
-        if isinstance(e.get('seconds'), (int, float)):
+        if isinstance(e.get('seconds'), (int, float)) and not waits_by_design(n):
             took[n].append(e['seconds'])
     return runs, fails, took
 

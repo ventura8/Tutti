@@ -317,6 +317,17 @@ def base_event(level, tags=None):
     return ev
 
 
+def app_frame(frames_):
+    """The innermost of Tutti's own frames as 'module:function', or None: a crash inside the standard library (subprocess's
+    _execute_child for a missing program) otherwise names only the library's function, never the Tutti code that called it
+    (t878)."""
+    own = [f for f in frames_ if f.get('in_app')]
+    if not own or frames_[-1].get('in_app'):
+        return None
+    module = str(own[-1].get('filename') or '?').removesuffix('.py').replace('/', '.')   # a category: no slashes
+    return f'{module}:{own[-1].get("function")}'
+
+
 def crash_event(exc_type, exc, tb, tags=None):
     ev = base_event('fatal' if tags and tags.get('where') == 'cli' else 'error', tags)
     ev['exception'] = {'values': [{'type': scrub.category(exc_type.__name__),
@@ -338,8 +349,9 @@ def report(ev, kind='crash', name=''):
     if not folder:
         return None
     exc = (ev.get('exception') or {}).get('values') or [{}]
+    fr = exc[0].get('stacktrace', {}).get('frames') or [{}]
     record(kind, name or exc[0].get('type') or 'message', where=ev['tags'].get('where'), level=ev['level'],
-           frame=(exc[0].get('stacktrace', {}).get('frames') or [{}])[-1].get('function'))
+           frame=fr[-1].get('function'), app_frame=app_frame(fr))
     try:
         if sending(folder):
             queue(folder, {'type': 'event', 'event': ev})

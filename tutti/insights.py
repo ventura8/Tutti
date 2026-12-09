@@ -66,7 +66,8 @@ def summary(events, days=7, now=None):
     runs, fails, took = commands(events)
     slow = sorted(((n, median(v), p90(v), len(v)) for n, v in took.items() if v), key=lambda x: -x[1])
     failing = sorted(((n, fails[n], runs[n]) for n in fails), key=lambda x: (-x[1] / max(x[2], 1), -x[1]))
-    crashes = Counter(f'{e.get("name")} in {e.get("frame") or "?"}' for e in events if e.get('kind') == 'crash')
+    crashes = Counter(f'{e.get("name")} in {e.get("frame") or "?"}' + (f' (from {e["app_frame"]})' if e.get('app_frame') else '')
+                      for e in events if e.get('kind') == 'crash')
     panels = Counter(f'{e.get("name")}' + (f' {e["control"]}' if e.get('control') else '') for e in events if e.get('kind') == 'dashboard')
     return {
         'days': days, 'events': len(events), 'commands': sum(runs.values()),

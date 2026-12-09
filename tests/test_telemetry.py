@@ -235,6 +235,29 @@ class Crashes(Base):
         telemetry.capture_exception(*self.crash_info())
         self.assertEqual(telemetry.status(self.folder)['queued'], 2)   # the event and its usage record
 
+    def test_a_crash_in_the_standard_library_names_the_tutti_code_that_called_it(self):
+        # t878: 'FileNotFoundError in _execute_child' named only subprocess's function, never the Tutti caller
+        import subprocess
+        from unittest import mock
+        here = os.path.dirname(os.path.abspath(__file__))   # this test's own file stands in for Tutti's code
+        with mock.patch.object(telemetry, 'PACKAGE', here):
+            self.raise_missing_program(subprocess)
+        ev = telemetry.read_events(self.folder)[-1]
+        self.assertEqual((ev['frame'], ev['app_frame']), ('_execute_child', 'tests.test_telemetry:raise_missing_program'))
+
+    def raise_missing_program(self, subprocess):
+        try:
+            subprocess.run(['tutti-no-such-program-t878'], check=False)
+        except FileNotFoundError as e:
+            telemetry.capture_exception(type(e), e, e.__traceback__)
+
+    def test_app_frame_is_none_when_the_crash_is_in_tutti_or_has_no_tutti_frame(self):
+        own = {'filename': 'tutti/cli.py', 'function': 'main', 'in_app': True}
+        lib = {'filename': 'python3/subprocess.py', 'function': '_execute_child', 'in_app': False}
+        self.assertEqual(telemetry.app_frame([own, lib]), 'tutti.cli:main')
+        self.assertIsNone(telemetry.app_frame([lib, own]))   # the crash is in Tutti's own code: frame says it already
+        self.assertIsNone(telemetry.app_frame([lib]))
+
     def crash_info(self):
         try:
             raise KeyError('x')
@@ -492,6 +515,7 @@ class Report(unittest.TestCase):
         events += [self.ev('feature', 'autopilot.attempt', outcome='failed', account='agy', minutes=12),
                    self.ev('feature', 'wait.stall', cause='run'), self.ev('feature', 'autopilot.park', cause='no_progress'),
                    self.ev('feature', 'autopilot.escalate'), self.ev('crash', 'KeyError', frame='main'),
+                   self.ev('crash', 'FileNotFoundError', frame='_execute_child', app_frame='tutti.local:run'),
                    self.ev('dashboard', 'usage', control='refresh'), {'ts': '2020-01-01', 'kind': 'command', 'name': 'old'}]
         from datetime import datetime, timezone
         s = insights.summary(events, 7, now=datetime(2026, 11, 15, tzinfo=timezone.utc))
@@ -501,6 +525,7 @@ class Report(unittest.TestCase):
         self.assertEqual(s['wasted'][0], {'who': 'agy', 'runs': 1, 'minutes': 12.0})
         self.assertEqual((s['stalls'][0]['cause'], s['parked'][0]['cause'], s['escalations']), ('run', 'no_progress', 1))
         self.assertEqual(s['crashes'][0]['where'], 'KeyError in main')
+        self.assertEqual(s['crashes'][1]['where'], 'FileNotFoundError in _execute_child (from tutti.local:run)')
         self.assertEqual(s['dashboard'][0]['name'], 'usage refresh')
         self.assertIn('Most failing:', insights.lines(s))
 

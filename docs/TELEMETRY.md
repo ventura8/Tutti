@@ -41,7 +41,9 @@ stored as `<other>`, so a task, a prompt or a path can never pass as a value.
   control's id, never its text or a value; script errors and unhandled rejections of the page.
 - **Crashes** (Python and the dashboard's script): the exception type, its message scrubbed (below), and the stack frames
   as file, function and line number. Tutti's own files are named relative to the package (`tutti/cli.py`); any other file
-  only by its last two path parts.
+  only by its last two path parts. The local record keeps the innermost frame's function and, when that frame is not
+  Tutti's (a missing program fails in `subprocess`'s `_execute_child`), the innermost Tutti frame as `module:function`
+  (`app_frame`); `tutti telemetry report` shows it as `... (from tutti.cli:main)`.
 - **Every sent event** carries the release (`tutti@<version>`), the environment (`telemetry.environment`, default
   `production`), the OS name and release, the Python version, the command, and a random install id made once on this
   computer (it counts installs; it says nothing about you or the computer).

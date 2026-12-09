@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import wraps
 
-from . import auth, chat, chatctl, config, controls, decisions, mcpserver, readers, state, workers
+from . import auth, chat, chatctl, chatfollow, config, controls, decisions, mcpserver, readers, state, workers
 
 MODEL_TIMEOUT = 120      # seconds a model may take to start answering
 CLI_TIMEOUT = 180        # seconds a CLI worker may take for a whole answer
@@ -401,7 +401,7 @@ def follow_missing_report(cfg, call, job, result, runner=None):
             f'no report for run {run_id} ' not in (text or '') or not os.path.isfile(delegate.paths(cfg, run_id)['log'])):
         return result
     job.emit('note', text='The run has no report yet. Checking automatically until it arrives or this check times out.')
-    from . import chatfollow   # kept on disk so a dashboard restart resumes the check (t438)
+    # kept on disk so a dashboard restart resumes the check (t438)
     folder = config.state_dir(cfg)
     chatfollow.begin(folder, run_id, job.sub, job.cid, time.time() + STATUS_WAIT_SECONDS)
     try:
@@ -1482,7 +1482,6 @@ def own_machine(collector, user):
 
 def resume_follows(collector):
     """Checks for a run's report that a dashboard restart cut short, resumed (t438)."""
-    from . import chatfollow
     eng = engine_of(collector)
     return chatfollow.resume(collector.cfg, eng.folder, eng.store)
 

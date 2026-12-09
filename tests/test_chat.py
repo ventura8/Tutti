@@ -481,8 +481,9 @@ class UntrustedReads(ApiBase):
     untrusted, so Autonomous mode asks before acting; Tutti's own counts (usage, machines, devices) do not."""
     def test_worker_text_reads_mark_the_turn_untrusted(self):
         engine = self.engine({})
+        # needs_list returns worker-written TUTTI-QUESTION text (greptile on #2120, t977)
         for tool, untrusted in (('usage', False), ('machines', False), ('devices', False), ('backlog_list', True),
-                                ('job_status', True)):
+                                ('job_status', True), ('needs_list', True)):
             job = chatrun.Job('admin', 'c1', {'id': 'out', 'cards': [], 'text': ''})
             with mock.patch.object(chatrun, 'run_tool', return_value=(True, 'ok', '')), \
                     mock.patch.object(chatrun, 'follow_missing_report', return_value=(True, 'ok', '')):

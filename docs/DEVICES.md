@@ -119,7 +119,7 @@ reason, and releases the claim, when the device's wireless address is not found 
 
 A tool with its own lock file per device names it in `devices.<name>.external_lock` (a path on the device's machine,
 `{serial}` filled in; docs/DISPATCH.md). Tutti mirrors it: the device shows busy while the file is fresh, a Tutti run
-waits for it and writes its own there for the run, and a move waits for it while it is fresh. That tool's agents keep working unchanged.
+waits for it and writes its own there for the run, and a move waits for it while it is fresh. A path whose folder is not on the device's machine (written for another host) is skipped with a note: the run goes on without it. That tool's agents keep working unchanged.
 
 To use Tutti's leases instead, an agent runs its device commands through Tutti, which holds the device's lock for the
 command, checks battery and heat first and queues a second run:

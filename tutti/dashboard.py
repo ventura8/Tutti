@@ -193,6 +193,19 @@ class Collector:
         except OSError:
             return None
 
+    LOAD_ERRORS = (config.ConfigError, OSError, ValueError, TypeError, AttributeError, KeyError)   # any edit a load cannot take
+
+    def broken_config(self, e):
+        return f'the config changed and does not load ({e}): the dashboard keeps the last good one until it is fixed'
+
+    def reload_round(self):
+        """The round's reload. A config broken by an edit keeps the last good one and says why on the page; it was a
+        ConfigError crash in load at every probe round (t255)."""
+        try:
+            self.reload()
+        except self.LOAD_ERRORS as e:
+            self.config_error = self.broken_config(e)
+
     def follow_config(self):
         """The config read again when its file changed since it was loaded: a worker added after the dashboard started is
         probed at once, as `tutti workers` sees it (both read the same file). A broken edit keeps the last good config, and
@@ -203,8 +216,8 @@ class Collector:
         self.config_mtime = mtime
         try:
             self.reload()
-        except (config.ConfigError, OSError, ValueError, TypeError, AttributeError, KeyError) as e:   # any edit a load cannot take
-            self.config_error = f'the config changed and does not load ({e}): the dashboard keeps the last good one until it is fixed'
+        except self.LOAD_ERRORS as e:
+            self.config_error = self.broken_config(e)
         else:
             self.config_error = None
         return self.config_error
@@ -401,7 +414,7 @@ class Collector:
     def loop(self):
         while not self.stop.is_set():
             try:
-                self.reload()   # time-bound switches (planned absences, blocked hours) apply as the clock passes them
+                self.reload_round()   # time-bound switches (planned absences, blocked hours) apply as the clock passes them
                 self.refresh()
                 from . import quietmode  # this computer's person first: Tutti's own jobs calmed or stopped, models unloaded
                 quietmode.guard_round(self.cfg)

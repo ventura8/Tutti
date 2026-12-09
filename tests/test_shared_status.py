@@ -104,6 +104,19 @@ class FollowsConfig(unittest.TestCase):
             self.assertIn('here', c.cfg['machines'])
             self.assertEqual(c.follow_config(), why)   # said at every probe until the file loads again
 
+    def test_the_rounds_reload_keeps_the_last_good_config_instead_of_crashing(self):
+        # t255: the probe loop's own reload raised ConfigError in load at every round while the file was broken
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'tutti.config.yaml')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write(f'project: {{state: {d}/state, worktrees: {d}}}\nmachines: {{here: {{host: local}}}}\n')
+            c = dashboard.Collector(config.load(path))
+            with open(path, 'w', encoding='utf8') as f:
+                f.write('machines: [not, a, map]\n')
+            c.reload_round()
+            self.assertIn('does not load', c.config_error)
+            self.assertIn('here', c.cfg['machines'])
+
     def test_an_edit_before_the_first_probe_is_seen(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, 'tutti.config.yaml')

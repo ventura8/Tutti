@@ -122,6 +122,7 @@ tests/test_autopilot.py
 tests/test_awayrun.py
 tests/test_backlog_readonly_notes.py
 tests/test_backlog_show.py
+tests/test_backlogdupes.py
 tests/test_backup.py
 tests/test_brain.py
 tests/test_brain_more.py
@@ -310,6 +311,7 @@ tutti/autocompact.py
 tutti/autopilot.py
 tutti/awayrun.py
 tutti/backlog.py
+tutti/backlogdupes.py
 tutti/backup.py
 tutti/backupcmd.py
 tutti/brain.py

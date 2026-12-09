@@ -92,3 +92,18 @@ five minutes.
 
 What the guard cannot see: work on a computer whose repositories are not under `autopilot.repos`, and a device or machine
 used without any lease. The fix for both is the same: claim the task and lease what you use.
+
+## Near duplicates
+
+Every way a task reaches the backlog (`tutti backlog add`, the MCP `backlog_add`, self-improvement, Sentry triage, Linear,
+dependency bots) goes through one check (`tutti/backlogdupes.py`). A new task that is the same change as an open one in
+other words is not filed again. The open task gets a note, `Also filed as "<title>" (<source>)`, so the next worker sees both
+wordings. Two titles count as one change when they share most of their ordinary words and nothing specific tells them
+apart: the same repository, no file path, pull request number or commit that only one names, and no disjoint `scope`.
+One template filled twice, such as "Bump ruff ..." and "Bump pylint ...", or "Raise the coverage of a.ts" and "... of b.ts",
+stays two tasks. A done or dropped task is never matched.
+
+`tutti backlog dedupe --dry-run` lists the open tasks that look like one change, grouped, with the oldest to keep. It is a
+report and closes nothing. Merge a group with `tutti backlog link <id> --merged-into <kept>`. The report is a little looser
+than filing: a title that adds a word or two to another one, such as "why `tutti <other>` fails" next to "why `tutti run
+<other>` fails", is listed but never folded in on its own.

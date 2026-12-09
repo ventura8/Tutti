@@ -1563,11 +1563,32 @@ def cmd_backlog(cfg, a):
             return backlog_show(backlog.load(cfg), a)
         if a.action in ('deps', 'board'):
             return backlog_deps(backlog.load(cfg), a)
+        if a.action == 'dedupe':
+            return backlog_dedupe(backlog.load(cfg), a)
         with backlog.locked(cfg) as data:
             return backlog_change(cfg, a, data)
     except (backlog.BacklogError, taskdeps.DepError) as e:
         say(str(e))
         return 2
+
+
+def backlog_dedupe(data, a):
+    """`tutti backlog dedupe --dry-run`: groups of open tasks that look like one change (tutti/backlogdupes.py). A report only:
+    nothing is closed; merge a group with `tutti backlog link <id> --merged-into <kept>` or `tutti backlog done <id>`."""
+    from . import backlogdupes
+    if not a.dry_run:
+        say('dedupe only reports: run `tutti backlog dedupe --dry-run`, then merge a group with '
+            '`tutti backlog link <id> --merged-into <kept>`')
+        return 2
+    found = backlogdupes.groups(data['tasks'])
+    by_id = {t['id']: t for t in data['tasks']}
+    for ids in found:
+        print(f'{len(ids)} look like one change (keep {ids[0]}):')
+        for i in ids:
+            t = by_id[i]
+            print(f'  {i:6} {t["status"]:12} {t["repo"]:10} {t["title"][:100]}')
+    print(f'{len(found)} likely duplicate group(s) among the open tasks; nothing was changed')
+    return 0
 
 
 def backlog_show(data, a):
@@ -2444,7 +2465,7 @@ def parser():
                                     '(FEEDBACK open items, TODO(owner), gaps), retry <id> --note "...", done <id>, '
                                     'accept <id> (a suggested candidate), show <id> [--json] (the full record)')
     s.add_argument('action', choices=['add', 'list', 'rm', 'seed', 'retry', 'done', 'accept', 'claim', 'release', 'note', 'priority',
-                                      'deps', 'link', 'board', 'show'])
+                                      'deps', 'link', 'board', 'show', 'dedupe'])
     s.add_argument('repo', nargs='?', help='add, seed: a repo under autopilot.repos; rm, retry, done, accept, claim, release, note: '
                                            'the task id')
     s.add_argument('--who', help='claim: the session that works on it by hand (default $TUTTI_SESSION)')
@@ -2456,6 +2477,7 @@ def parser():
     s.add_argument('--note', action='append', help='a note for the worker (retry: the reviewer\'s notes)')
     s.add_argument('--all', action='store_true', help='list: also done and dropped tasks')
     s.add_argument('--json', action='store_true', help='show: the task record as JSON')
+    s.add_argument('--dry-run', action='store_true', help='dedupe: list likely duplicate groups of open tasks (it never closes any)')
     s.add_argument('--on', help='link: the tasks it depends on, comma-separated ("" clears) (t243)')
     s.add_argument('--with', dest='together', help='link: the tasks that go together with it, comma-separated ("" clears)')
     s.add_argument('--merged-into', help='link: the task it was folded into ("" clears)')

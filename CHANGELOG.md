@@ -13,6 +13,9 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 - Dashboard (t237): each task on the **Board** opens to everything it has, like a queued one, and a queued test shard
   opens to its own fields (status, target, why, tests, command and the rest, at most 16, credentials replaced).
+- Backlog: a task that is the same change as an open one in other words becomes a note on that task instead of a second
+  task, on every filing path; `tutti backlog dedupe --dry-run` lists likely duplicate groups and closes nothing
+  (docs/INTAKE.md, *Near duplicates*).
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to
   the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274). Its page logic is tested in node: a link only on plain http and only for an `https://host[:port]` origin.
 - Dashboard (t237): each attempt of an opened task says who ran it (worker and model), how long it took, its kind of

@@ -123,6 +123,7 @@ include tests/test_autopilot.py
 include tests/test_awayrun.py
 include tests/test_backlog_readonly_notes.py
 include tests/test_backlog_show.py
+include tests/test_backlogdupes.py
 include tests/test_backup.py
 include tests/test_brain.py
 include tests/test_brain_more.py
@@ -311,6 +312,7 @@ include tutti/autocompact.py
 include tutti/autopilot.py
 include tutti/awayrun.py
 include tutti/backlog.py
+include tutti/backlogdupes.py
 include tutti/backup.py
 include tutti/backupcmd.py
 include tutti/brain.py

@@ -9,7 +9,7 @@ import re
 import subprocess
 import time
 
-from . import config, durable, worktree
+from . import backlogdupes, config, durable, worktree
 
 try:
     import fcntl
@@ -89,10 +89,15 @@ def new_task(repo, title, scope=(), check='', size='S', source='orchestrator', n
 
 
 def add(data, task):
-    """Adds unless an open or reviewed task has the same title and compatible explicit details; returns (task, added?)."""
+    """Adds unless an open or reviewed task has the same title and compatible explicit details, or is a near duplicate
+    (tutti/backlogdupes.py: it gets a note instead); returns (task, added?)."""
     for t in data['tasks']:
         if key_of(t) == key_of(task) and t['status'] not in ('done', 'dropped') and compatible_details(t, task):
             return t, False
+    same = backlogdupes.match(data['tasks'], task)   # the same change in other words: noted on the open task (backlogdupes)
+    if same is not None:
+        backlogdupes.attach_note(same, task)
+        return same, False
     task = {**task, 'id': f't{data["next"]}'}
     data['next'] += 1
     data['tasks'].append(task)

@@ -1053,6 +1053,7 @@ function taskNote(t) {
         const picked = t.picked ? ` · picked ${t.picked}` : '';   // a local model: its tier and the task's difficulty (tutti/power.py)
         return `run ${t.run} on ${t.step}${choice}${picked} · ${duration(t.elapsed)}${credits} · ${t.last_line || 'started'}`;
     }
+    if (t.status === 'queued' && t.recovery_note) return t.recovery_note;   // why it was not started (t965)
     if (t.status === 'needs-person') return `Needs a person: ${t.parked}`;
     if (t.status === 'review' && t.landing) return `The reviewer is reading it (since ${relative(new Date(t.landing.at * 1000).toISOString())})`;
     if (t.status === 'review') return t.publish_note || `branch ${t.branch}`;

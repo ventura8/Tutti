@@ -1332,6 +1332,8 @@ def signature(report, tails, run_tail=''):
         words = ('the worker hit its usage limit' if WORKER_LIMIT.search(worker_output(run_tail))
                  else f'{NOT_WORK_TREE}: {where[:160]}' if where
                  else 'the run ended without a report')
+    elif NOT_WORK_TREE_RX.search(str(report.get('error') or '')):   # the run stopped before its worker (t965)
+        words = f'{NOT_WORK_TREE}: {str(report["error"])[:160]}'
     elif report.get('denied'):   # a refused tool is the worker's problem, whatever its exit code
         words = 'the worker\'s CLI refused a command: ' + re.sub(r'\d+', '#', report['denied'][0][:120])
     elif report.get('worker_rc'):

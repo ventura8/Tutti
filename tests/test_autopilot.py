@@ -1113,6 +1113,8 @@ class FailureTest(Base):
         self.assertEqual(autopilot.reason_code(why), 'not_work_tree')
         # a task whose own title talks about work trees is not read as one
         self.assertIn('without a report', autopilot.signature(None, {}, 'fix why runs are not a git work tree\n')[1])
+        report = {'worker_rc': 1, 'error': 'ShipError: /w is not inside a git work tree: cd into the worktree you want to ship'}
+        self.assertTrue(autopilot.signature(report, {})[1].startswith(autopilot.NOT_WORK_TREE))
         for words, code in (('the worker hit its usage limit', 'usage_limit'), ('the run ended without a report', 'no_report'),
                             ('check `pytest` failed: x', 'check_failed'), ('something new', 'other'), (None, 'other')):
             self.assertEqual(autopilot.reason_code(words), code)

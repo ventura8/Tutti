@@ -687,6 +687,10 @@ def failure_report(cfg, run_id, name, task, error, say=print):
     r = {'id': run_id, 'worker': name, 'task': task, 'worker_rc': 1, 'worktree': (read_meta(cfg, run_id) or {}).get('worktree') or '(none)',
          'created': False, 'diff': p['diff'], 'changed': [], 'stat': '', 'denied': [], 'checks': None, 'report': p['report'],
          'error': error, 'rc': 1}
+    from . import remote
+    identity = os.environ.get('TUTTI_RUN_IDENTITY')
+    if remote.valid_run_identity(identity):   # bound like a normal report, so the autopilot classifies it (t965)
+        r['run_identity'] = identity
     try:
         write(p['report'], summary(r) + f'\n\nlog       {p["log"]}\n')
         write(p['json'], json.dumps(r, indent=2) + '\n')

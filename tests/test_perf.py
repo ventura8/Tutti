@@ -194,6 +194,25 @@ class AutocompactTest(unittest.TestCase):
             rc, lines = workers.run(cfg, 'w', 'task', cwd=d, out=io.StringIO())
             self.assertEqual(rc, workers.COMPACT_RC)
             self.assertNotIn('never', lines)
+    def test_a_missing_worker_program_or_folder_is_said_not_a_crash(self):
+        """t431: FileNotFoundError from Popen (158 crashes in _execute_child) becomes exit 127 and a plain line."""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {**self.cfg, 'workers': {'w': {'kind': 'cli', 'command': ['tutti-no-such-program-t431', '{prompt}']}}}
+            out = io.StringIO()
+            rc, lines = workers.run(cfg, 'w', 'task', cwd=d, out=out)
+            self.assertEqual(rc, workers.MISSING_RC)
+            self.assertIn('`tutti-no-such-program-t431` is not installed on this machine', lines[0])
+            self.assertIn('workers.w.command', out.getvalue())
+            cfg = {**self.cfg, 'workers': {'w': {'kind': 'cli', 'command': ['bash', '-c', 'true', '{prompt}']}}}
+            rc, lines = workers.run(cfg, 'w', 'task', cwd=os.path.join(d, 'gone'), out=io.StringIO())
+            self.assertEqual(rc, workers.MISSING_RC)
+            self.assertIn('start folder', lines[0])
+        from tutti import autopilot
+        why = autopilot.worker_words(127, lines[0] + '\n')
+        self.assertEqual(why, autopilot.WORKER_MISSING)
+        self.assertTrue(autopilot.env_failure(why))
+        self.assertEqual(autopilot.reason_code(why), 'worker_missing')
+
     def test_restarts_stop_after_the_limit(self):
         n = []
 

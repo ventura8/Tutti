@@ -946,19 +946,33 @@ def run_delegated(cfg, a, extra):
     r = delegate.delegate(cfg, a.worker, a.task, a.files, a.repo, run_id=a.id, track=a.track, extra=extra,
                           checks=not a.no_checks, discard=a.discard, check_list=check_list, remote_track=a.remote_track,
                           base=getattr(a, 'base', None))
-    with open(delegate.paths(cfg, r['id'])['rc'], 'w', encoding='utf8') as f:
-        f.write(f'{r["rc"]}\n')
-    with open(delegate.paths(cfg, r['id'])['log'], encoding='utf8', errors='replace') as f:
-        lines = f.read().splitlines()[-workers.KEEP_LINES:]
+    p = delegate.paths(cfg, r['id'])
+    delegate.write(p['rc'], f'{r["rc"]}\n')   # makes the run folder: a discarded or cleaned run has none (t257)
+    lines = read_tail(p['log'])
     note_limits(cfg, a.worker, lines)   # the usage a claude worker printed was recorded as it streamed (workers.run)
     account = getattr(a, 'account', None) or state.account_of_worker(cfg, a.worker)
     delegate.log_run(cfg, a.worker, account, r['rc'], r['id'], lines)
     telemetry.record('feature', 'run.delegated', worker_kind=telemetry.tool_of(a.worker), account=telemetry.tool_of(account),
                      outcome='passed' if r['rc'] == 0 else 'failed', autopilot=bool(a.id and a.account is not None),
                      checks=len(r.get('checks') or []), minutes=round((time.time() - float(str(r['id']).split('-')[0])) / 60, 2))
-    with open(r['report'], encoding='utf8') as f:
-        print(f.read().rstrip())
+    report = read_tail(r['report'], None)
+    if report is None:
+        say(f'run {r["id"]}: its report {r["report"]} is missing (the run folder was removed or never written); '
+            f'the log is {p["log"]}: rerun the task, or see `tutti runs`')
+        return r['rc'] or 1
+    print('\n'.join(report).rstrip())
     return r['rc']
+
+
+def read_tail(path, keep=workers.KEEP_LINES):
+    """A file's lines (its last `keep`, or all when keep is None), or [] when it is missing: a run whose folder was removed
+    crashed run_delegated with FileNotFoundError (t257)."""
+    try:
+        with open(path, encoding='utf8', errors='replace') as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return [] if keep else None
+    return lines[-keep:] if keep else lines
 
 
 def note_limits(cfg, worker, lines):

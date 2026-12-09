@@ -826,6 +826,7 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `telemetry.sentry_dsn` | secret |  | Sentry DSN: Set with `tutti telemetry setup`; never shown here. | admin |
 | `telemetry.endpoint` | text |  | Own collector: Your own collector instead of Sentry. Applies after a restart. | admin |
 | `telemetry.environment` | text | `production` | Environment tag: Sentry's environment tag. Applies after a restart. | admin |
+| `telemetry.ignore_before` | text | `2026-12-09T13:44:18+00:00` | Ignore events before: Insights skip older events (ISO time; test events leaked until then). The events file is not changed. | admin |
 | `self_improve.enabled` | switch | `True` | Self-improvement: Crashes and insights become tasks, pull requests and releases. | admin |
 | `self_improve.every_hours` | number (hours) | `6` | Look every: How often it looks for new crashes and insights. | admin |
 | `self_improve.max_new_per_day` | number | `3` | New tasks a day: At most this many. | admin |

@@ -1712,8 +1712,20 @@ function keys(e) {
     }
 }
 
+// A plain http LAN address is not a secure context, so the browser offers no install: link to the private https name instead.
+function httpsInstallLink(secure, origin, here) {
+    if (secure || !origin || !/^https:\/\/[^/]+$/.test(origin)) return '';
+    return origin + here;
+}
+
 function install() {
     let prompt = null;
+    const meta = document.querySelector('meta[name="tutti-https"]');
+    const link = httpsInstallLink(window.isSecureContext, meta ? meta.content : '', location.pathname);
+    if (link) {
+        $('install-https').href = link;
+        $('install-https').hidden = false;
+    }
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         prompt = e;

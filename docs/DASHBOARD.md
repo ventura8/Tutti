@@ -45,6 +45,11 @@ Open the page in Chrome or Edge and choose **Install app** (the button in the ba
 opens in its own window and its shell works offline; when the service is not running the page says so and reconnects
 by itself once `tutti dashboard` runs again.
 
+Browsers install an app only over https or on localhost, so a phone at the plain LAN address (`http://192.168.1.33:4777`)
+gets no install offer. When the dashboard has an https name (`dashboard.origins`, or the Tailscale name that
+`tutti auth setup --tailscale` puts behind `tailscale serve` with a real certificate), the server writes it into the page
+(`<meta name="tutti-https">`) and a plain http page shows **Install app (https)**, a link to the same page there.
+
 It updates itself. The server writes its version into the page (`<meta name="tutti-version">`) and into the service
 worker's cache name, so a dashboard restarted on a new release serves a new `sw.js`. When `/api/state` names another
 version than the open page, the page calls `registration.update()`, asks the waiting worker to `skipWaiting()` (it then

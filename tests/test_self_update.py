@@ -46,3 +46,23 @@ class Decision(unittest.TestCase):
     def test_never_a_loop(self):
         self.assertEqual(decide('0.1.13', '0.1.14', '0.1.14', True), 'stuck')   # reloaded once and still old: say so
         self.assertEqual(decide('0.1.13', '0.1.14', None, False), 'stuck')      # no storage to remember a reload
+
+
+class HttpsInstallLink(unittest.TestCase):
+    """t274: a phone on the plain http LAN address cannot install the app; the page links to the private https name."""
+
+    def page(self, origins):
+        cfg = config.normalise({'dashboard': {'origins': origins}})
+        c = dashboard.Collector(cfg, reader=object())
+        return dashboard.route(c, '/', 'tok')[1]
+
+    def test_the_first_https_origin_is_in_the_page(self):
+        page = self.page(['http://192.168.1.33:4777', 'https://nuc.tail1234.ts.net'])
+        self.assertIn(b'<meta name="tutti-https" content="https://nuc.tail1234.ts.net">', page)
+        self.assertNotIn(b'__TUTTI_HTTPS__', page)
+
+    def test_no_https_origin_leaves_the_slot_empty(self):
+        self.assertIn(b'<meta name="tutti-https" content="">', self.page([]))
+
+    def test_https_origin_helper(self):
+        self.assertEqual(dashboard.https_origin(config.normalise({})), '')

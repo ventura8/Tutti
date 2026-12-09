@@ -96,6 +96,7 @@ MAX_CONNECTIONS = 128  # requests served at once (pages poll; a host opening con
 NOT_FOUND = b'{"error": "this path is not part of the dashboard: open / instead"}'
 TOKEN_SLOT = b'__TUTTI_TOKEN__'   # index.html carries this server's token in <meta name="tutti-token">
 INDEX = 'index.html'
+HTTPS_SLOT = b'__TUTTI_HTTPS__'   # index.html's <meta name="tutti-https">: the private https name to install the app from
 VERSION_SLOT = b'__TUTTI_VERSION__'   # index.html's <meta name="tutti-version"> and sw.js's cache name: the running version
 MAX_BODY = 4096
 BODY_LIMITS = {}   # filled below: a setting's YAML may be longer than a reading
@@ -1243,13 +1244,19 @@ def route(collector, path, token=''):
     with open(full, 'rb') as f:
         body = f.read()
     if full.endswith(INDEX):
-        body = body.replace(TOKEN_SLOT, token.encode())
+        body = body.replace(TOKEN_SLOT, token.encode()).replace(HTTPS_SLOT, html.escape(https_origin(collector.cfg)).encode())
     if full.endswith((INDEX, 'sw.js')):
         # a new release changes sw.js byte for byte, so the browser installs the new worker; the page compares its version
         # with /api/state's and reloads itself once (web/update.js)
         body = body.replace(VERSION_SLOT, __version__.encode())
     # no-cache: revalidated every time, so a new version reaches the service worker and the page at once.
     return 200, body, TYPES.get(os.path.splitext(full)[1]) or mimetypes.guess_type(full)[0] or 'application/octet-stream', 'no-cache'
+
+
+def https_origin(cfg):
+    """The first https origin the dashboard is reached at (dashboard.origins or the Tailscale name), else ''. A phone on the
+    plain http LAN address cannot install the app (browsers allow it only on https or localhost): the page links here."""
+    return next((o for o in authweb.origins(cfg) if urlsplit(o).scheme == 'https' and urlsplit(o).hostname), '')
 
 
 def reported(where, fn, *args):

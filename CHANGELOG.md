@@ -11,15 +11,8 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Added
 
-- Worker runs record their usage (t966): `runs.jsonl` keeps the tokens in, out and in total that codex, agy and cursor-agent printed, or that a local model's calls counted during the run, beside the credits; a task's Time and cost line shows them.
-- Dashboard (t237): an opened task shows **Time and cost**: the time its attempts took, its time left (running) or how
-  long an attempt usually takes (queued), from similar passing attempts, and the credits its runs reported, or that its
-  workers reported none.
 - Dashboard (t237): each task on the **Board** opens to everything it has, like a queued one, and a queued test shard
   opens to its own fields (status, target, why, tests, command and the rest, at most 16, credentials replaced).
-- Backlog: a task that is the same change as an open one in other words becomes a note on that task instead of a second
-  task, on every filing path; `tutti backlog dedupe --dry-run` lists likely duplicate groups and closes nothing
-  (docs/INTAKE.md, *Near duplicates*).
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to
   the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274). Its page logic is tested in node: a link only on plain http and only for an `https://host[:port]` origin.
 - Dashboard (t237): each attempt of an opened task says who ran it (worker and model), how long it took, its kind of
@@ -28,10 +21,6 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Fixed
 
-- The dashboard's probe round no longer crashes with ConfigError while the config file is broken by an edit (t255): it
-  keeps the last good config and the page says why, as an edit seen between rounds already did.
-- `tutti run` no longer crashes with FileNotFoundError when its run folder was removed (t257): the exit code file
-  makes its folder, a missing log reads as empty, and a missing report says where the log is and to rerun the task.
 - A crash inside the standard library is recorded with the Tutti code that called it (t878): `FileNotFoundError in
   _execute_child` now reads `... (from <module>:<function>)` in `tutti telemetry report`, so a missing program points to its caller.
 - Sentry triage drafting no longer crashes its round (t892): a model call that raises for one report counts as one failed

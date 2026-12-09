@@ -14,3 +14,6 @@ never conflict on the changelog (t964). `scripts/release-patch.sh` compiles ever
 
 - The dashboard's Tasks tab keeps its scroll position on refresh (t123).
 ```
+
+`scripts/check.sh` runs `scripts/check-changelog.sh`, which fails a branch that adds lines to `CHANGELOG.md` without
+bumping `tutti/__init__.py`'s version (only a release does): moving entries out into fragments is allowed.

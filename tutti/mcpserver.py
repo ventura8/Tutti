@@ -112,7 +112,7 @@ TOOLS = [
          {'id': _s('the task id'), 'who': _s('the session that claimed it')}, required=('id', 'who'), mutating=True),
     tool('backlog_complete', 'Mark a task done (merged or otherwise finished). A task another session claimed is refused unless '
          'force_reason says why it is closed over their claim (kept on the task).',
-         {'id': _s('the task id'), 'who': _s('this session\'s name'),
+         {'id': _s('the task id'), 'who': _s('this session\'s name (default: the name this session claimed the task under)'),
           'force_reason': _s('only to close another session\'s claimed task: why')}, required=('id',), mutating=True),
     tool('lease_claim', 'Lease a machine or an Android device for a task before using it, so no one else takes it and the use '
          'is linked to the task.',
@@ -269,11 +269,22 @@ def handoff_advice(cfg):
     return max(rc1, rc2), f'{usage}\n\n{main}\n\n{rule}'
 
 
-def call(cfg, name, args, role, popen=subprocess.Popen, runner=None):
-    """(is_error, text) of one tool call; refused without the role a change needs."""
+def call(cfg, name, args, role, popen=subprocess.Popen, runner=None, session=None):
+    """(is_error, text) of one tool call; refused without the role a change needs. `session` is this stdio session's own
+    memory (task id -> the name it claimed it under): backlog_complete without `who` closes as that name, so a session
+    closing its own claimed task need not repeat it. The shared HTTP server passes none: its clients are not one session."""
     if name not in BY_NAME:
         return True, f'no tool "{name}": the tools are {", ".join(BY_NAME)}'
-    args = args or {}
+    args = dict(args or {})
+    if name == 'backlog_complete' and not args.get('who') and session and isinstance(args.get('id'), str):
+        args['who'] = session.get(args['id'])
+    err, text = dispatch(cfg, name, args, role, popen, runner)
+    if name == 'backlog_claim' and not err and session is not None:
+        session[args['id']] = args['who']
+    return err, text
+
+
+def dispatch(cfg, name, args, role, popen, runner):
     missing = [k for k in BY_NAME[name]['inputSchema'].get('required', []) if not args.get(k)]
     if missing:
         return True, f'{name} needs {", ".join(missing)}'
@@ -326,12 +337,12 @@ def serve_stdio(cfg, stdin=None, stdout=None, env=None):
     is a normal shutdown, not a crash (t411): the server stops with 0 and Python's exit-time flush is kept quiet."""
     real = stdout is None
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
-    role = role_of(cfg, env)
+    role, session = role_of(cfg, env), {}
     try:
         for line in stdin:
             if not line.strip():
                 continue
-            out = answer_line(cfg, line, role)
+            out = answer_line(cfg, line, role, session=session)
             if out is not None:
                 stdout.write(json.dumps(out) + '\n')
                 stdout.flush()

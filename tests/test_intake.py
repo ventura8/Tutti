@@ -2,6 +2,7 @@
 a device for a task; asks the owner on its task and gets it back; `tutti run claude` schedules Claude-only work under its pace;
 the MCP tools map to those commands; the intake guard finds commits and leases no task explains; `tutti connect --repo` adds
 the AGENTS.md section once. Nothing leaves the temp folder; no real machine, device or account is used."""
+import json
 import os
 import subprocess
 import tempfile
@@ -253,6 +254,32 @@ class Mcp(Base):
         for argv in calls:
             a = cli.parser().parse_args(argv)
         self.assertEqual((a.force, a.reason), (True, 'dup of t9'))
+
+    def test_backlog_complete_defaults_who_to_this_sessions_claim(self):
+        cfg, calls = self.cfg(), []
+
+        def runner(path, args):
+            calls.append(args)
+            return (1, 'refused') if 'nope' in args else (0, 'ok')
+        session = {}
+        mcpserver.call(cfg, 'backlog_claim', {'id': 't1', 'who': 'claude-a'}, 'admin', runner=runner, session=session)
+        mcpserver.call(cfg, 'backlog_claim', {'id': 't2', 'who': 'nope'}, 'admin', runner=runner, session=session)   # refused: not kept
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't1'}, 'admin', runner=runner, session=session)
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't2'}, 'admin', runner=runner, session=session)
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't1', 'who': 'other'}, 'admin', runner=runner, session=session)
+        mcpserver.call(cfg, 'backlog_complete', {'id': 't1'}, 'admin', runner=runner)   # no session (HTTP): no default
+        self.assertEqual(calls[2:], [['backlog', '--who', 'claude-a', 'done', 't1'], ['backlog', 'done', 't2'],
+                                     ['backlog', '--who', 'other', 'done', 't1'], ['backlog', 'done', 't1']])
+
+    def test_serve_stdio_keeps_one_session_across_calls(self):
+        import io
+        cfg, calls = self.cfg(), []
+        lines = [json.dumps({'jsonrpc': '2.0', 'id': i, 'method': 'tools/call', 'params': {'name': n, 'arguments': a}})
+                 for i, (n, a) in enumerate([('backlog_claim', {'id': 't5', 'who': 'me'}), ('backlog_complete', {'id': 't5'})], 1)]
+        with mock.patch.object(mcpserver, 'run_tutti', side_effect=lambda p, args: (calls.append(args), (0, 'ok'))[1]), \
+                mock.patch.object(mcpserver, 'role_of', return_value='admin'):
+            mcpserver.serve_stdio(cfg, io.StringIO('\n'.join(lines) + '\n'), io.StringIO())
+        self.assertEqual(calls[-1], ['backlog', '--who', 'me', 'done', 't5'])
 
     def test_a_viewer_cannot_claim_and_an_option_like_id_is_refused(self):
         cfg = self.cfg()

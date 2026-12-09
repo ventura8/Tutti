@@ -48,6 +48,7 @@ if ! python3 -c 'import playwright, axe_playwright_python' 2> /dev/null || ! com
 	export PATH
 fi
 shellcheck scripts/*.sh install/*.sh
+bash scripts/check-changelog.sh   # CHANGELOG.md only in a release; entries go in changelog.d/ (t964)
 if command -v ruff > /dev/null; then ruff check . bin/tutti; else echo "ruff is not installed here: skipped (CI runs it)"; fi
 # its own temp folder, removed at the end: a test's leftovers never reach /tmp (tests/run.py fails a test that leaves any)
 check_tmp="$(mktemp -d)"

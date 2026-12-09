@@ -84,6 +84,7 @@ include requirements.in
 include requirements.txt
 include ruff.toml
 include scripts/check-browser-install.sh
+include scripts/check-changelog.sh
 include scripts/check.sh
 include scripts/device-readings.sh
 include scripts/memguard.sh
@@ -132,6 +133,7 @@ include tests/test_chat.py
 include tests/test_chat_restart_guard.py
 include tests/test_check_browser_install.py
 include tests/test_check_cache.py
+include tests/test_check_changelog.py
 include tests/test_cli_argv.py
 include tests/test_codewatch.py
 include tests/test_computer_use.py

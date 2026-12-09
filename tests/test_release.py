@@ -215,11 +215,29 @@ class LeaseTest(Base):
                 os.remove(self.claim(w))
         self.bash(prep.release_script(self.d))
 
+    def test_a_mkdir_that_is_not_exclusive_still_gives_one_lease(self):
+        # uutils coreutils' mkdir (Ubuntu's default) checks, then creates: on a WSL machine two requesters both got the
+        # lease (the race test above failed 2 in 30). A mkdir that always succeeds stands in for it: the lock must not use it.
+        shim = os.path.join(self.tmp, 'shim')
+        os.makedirs(shim)
+        with open(os.path.join(shim, 'mkdir'), 'w', encoding='utf8') as f:
+            f.write('#!/bin/bash\nexec /bin/mkdir -p "$@"\n')
+        os.chmod(os.path.join(shim, 'mkdir'), 0o755)
+        self.env = {**self.env, 'PATH': shim + os.pathsep + self.env.get('PATH', '')}
+        for _ in range(3):
+            self.test_two_requesters_at_once_get_one_lease()
+
+    def test_take_lock_lets_exactly_one_of_many_in(self):
+        lock = os.path.join(self.tmp, 'x.lock')
+        line = f'{prep.take_lock(lock)} && echo won'
+        procs = [subprocess.Popen(['bash', '-c', line], stdout=subprocess.PIPE, text=True) for _ in range(12)]
+        self.assertEqual(sum('won' in p.communicate()[0] for p in procs), 1)
+
     def test_lease_clears_lapsed_claims_inside_the_lock(self):
         script = prep.lease_script(self.d, self.claim('a'), 60, 'a')
-        take = script.index('until mkdir ')
+        take = script.index('until ( set -C')
         release = script.index('for r in ')
-        drop = script.index('rmdir ', take)
+        drop = script.index('lease.lock', release)   # the lock is dropped only after the lapsed claims are cleared
         self.assertLess(take, release)
         self.assertLess(release, drop)
 

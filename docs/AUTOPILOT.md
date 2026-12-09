@@ -138,9 +138,9 @@ A failed attempt goes back to the queue; it is never dropped and never retried b
   failed attempt's telemetry carries a `reason` code: `usage_limit`, `not_work_tree`, `no_report`, `cli_refused`,
   `timeout`, `worker_exited`, `worker_missing`, `changed_nothing`, `check_failed` or `other`.
 - **A worker whose program is not installed says so** (t431). `tutti run` no longer crashes (`FileNotFoundError` in
-  `_execute_child`) when the worker's CLI is missing on this machine or its start folder is gone: it exits 127 with `the
-  worker could not start: its program `<cli>` is not installed on this machine or not on PATH: install it, or set
-  workers.<n>.command to its full path`. The autopilot reads that as `the worker could not start on this machine`:
+  `_execute_child`) when the worker's CLI is missing on this machine or its start folder is gone: it exits 127 with a line
+  naming the program and the fix ("its program ... is not installed on this machine or not on PATH: install it, or set
+  workers.<n>.command to its full path"). The autopilot reads that as `the worker could not start on this machine`:
   environment (not counted, never parks the task), reason `worker_missing`.
 - **The same failure twice stops it from burning quota.** Twice in a row on one step: that step is not given the task
   again (when no step is left, it is parked). Twice in a row on different workers, for a failure that is not the

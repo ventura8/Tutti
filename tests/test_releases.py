@@ -220,5 +220,86 @@ class ReleasesTest(unittest.TestCase):
         self.assertIn('projects.X.repo', '\n'.join(config.validate(cfg)))
 
 
+class QueuedActionsTest(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+
+        from tutti import queuedcheck
+        self.fallback = queuedcheck
+        self.link = 'https://github.com/o/r/actions/runs/10/job/20'
+        self.sha = 'a' * 40
+        self.pr = {'number': 7, 'sha': self.sha, 'same_repo': True,
+                   'checks': [{'name': 'check', 'status': 'QUEUED', 'link': self.link}]}
+        self.project = {'queued_check_machine': 'builder'}
+        self.gh = self.enter_patch(patch.object(queuedcheck, 'gh', side_effect=self.fake_gh))
+        self.schedule = self.enter_patch(patch.object(queuedcheck, 'schedule'))
+
+    def enter_patch(self, patcher):
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def fake_gh(self, *args):
+        if args[:2] == ('pr', 'checks'):
+            return [{'name': 'check', 'state': 'QUEUED', 'link': self.link}]
+        if args[:2] == ('api', 'repos/o/r/actions/jobs/20'):
+            return {'created_at': '1970-01-01T01:00:00Z', 'status': 'queued'}
+        return {}
+
+    def test_threshold_and_dashboard_time(self):
+        inspect = self.fallback.inspect
+        self.assertEqual(inspect({}, self.project, 'o/r', self.pr, 5399), '')
+        self.schedule.assert_not_called()
+        self.assertIn('GitHub Actions queued since 01:00', inspect({}, self.project, 'o/r', self.pr, 5401))
+        self.schedule.assert_called_once_with({}, 'builder', 'o/r', self.pr, self.link)
+
+    def test_fork_and_finished_head_are_skipped(self):
+        self.pr['same_repo'] = False
+        self.fallback.inspect({}, self.project, 'o/r', self.pr, 5500)
+        self.pr['same_repo'] = True
+        self.pr['checks'].append({'name': 'tutti-check', 'state': 'SUCCESS'})
+        self.fallback.inspect({}, self.project, 'o/r', self.pr, 5500)
+        self.schedule.assert_not_called()
+
+    def test_posts_verdict_to_tested_head_only(self):
+        from unittest.mock import patch
+        for rc, state in [(0, 'success'), (78, 'failure')]:
+            with patch.object(self.fallback, 'test_head', return_value=rc):
+                self.fallback.run({}, 'builder', 'o/r', self.pr, self.link)
+            self.gh.assert_called_with('api', '--method', 'POST', f'repos/o/r/statuses/{self.sha}', '-f', 'context=tutti-check',
+                                       '-f', 'state=' + state, '-f', 'description=Household scripts/check.sh')
+
+    def test_optional_check_skips_worker_and_status(self):
+        from unittest.mock import patch
+        self.gh.side_effect = lambda *args: []
+        with patch.object(self.fallback, 'test_head') as worker:
+            self.fallback.run({}, 'builder', 'o/r', self.pr, self.link)
+        worker.assert_not_called()
+        self.assertEqual(self.gh.call_count, 1)
+
+    def test_worker_clones_and_checks_only_the_observed_head(self):
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as root:
+            repo = Path(root, 'origin')
+            repo.mkdir()
+            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+            scripts = repo / 'scripts'
+            scripts.mkdir()
+            (scripts / 'check.sh').write_text('git rev-parse HEAD > "$RESULT"\n')
+            subprocess.run(['git', '-C', repo, 'add', '.'], check=True)
+            subprocess.run(['git', '-C', repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                            'commit', '-qm', 'sample'], check=True)
+            sha = subprocess.check_output(['git', '-C', repo, 'rev-parse', 'HEAD'], text=True).strip()
+            subprocess.run(['git', '-C', repo, 'update-ref', 'refs/pull/7/head', sha], check=True)
+            result = Path(root, 'result')
+            env = {**os.environ, 'TMPDIR': root, 'RESULT': str(result)}
+            for expected, rc in [(self.sha, 1), (sha, 0)]:
+                command = self.fallback.REMOTE.format(url=repo.as_uri(), number=7, sha=expected)
+                completed = subprocess.run(['bash', '-c', command], env=env, capture_output=True)
+                self.assertEqual(completed.returncode, rc, completed.stderr)
+                self.assertEqual(result.exists(), rc == 0)
+            self.assertEqual(result.read_text().strip(), sha)
+
+
 if __name__ == '__main__':
     unittest.main()

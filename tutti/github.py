@@ -343,9 +343,9 @@ def client(cfg, sub=None, http=None, clock=time.time, gh=gh_token):
 # ---- what Tutti asks of GitHub
 
 PR_QUERY = ('query($o:String!,$r:String!){repository(owner:$o,name:$r){pullRequests(states:OPEN,first:10,'
-            'orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url headRefName isDraft reviewDecision '
-            'latestReviews(first:10){nodes{author{login} state}} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50)'
-            '{nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}}')
+            'orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url headRefName isCrossRepository isDraft reviewDecision '
+            'latestReviews(first:10){nodes{author{login} state}} commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:50)'
+            '{nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state}}}}}}}}}}}')
 
 
 def split_repo(repo):
@@ -364,9 +364,11 @@ def open_prs(c, repo):
         commits = (p.get('commits') or {}).get('nodes') or [{}]
         rollup = ((commits[-1].get('commit') or {}).get('statusCheckRollup') or {}).get('contexts') or {}
         out.append({'number': p.get('number'), 'title': p.get('title'), 'url': p.get('url'), 'branch': p.get('headRefName'),
+                    'sha': (commits[-1].get('commit') or {}).get('oid'), 'same_repo': p.get('isCrossRepository') is False,
                     'draft': p.get('isDraft'), 'decision': p.get('reviewDecision'),
                     'checks': [{'name': x.get('name') or x.get('context'), 'status': x.get('status'),
-                                'conclusion': x.get('conclusion'), 'state': x.get('state')} for x in rollup.get('nodes') or []],
+                                'link': x.get('detailsUrl'), 'conclusion': x.get('conclusion'), 'state': x.get('state')}
+                               for x in rollup.get('nodes') or []],
                     'reviews': [{'author': (r.get('author') or {}).get('login'), 'state': r.get('state')}
                                 for r in (p.get('latestReviews') or {}).get('nodes') or []]})
     return out

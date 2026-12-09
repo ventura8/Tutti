@@ -33,7 +33,7 @@ def git_dir(path):
     d = os.path.abspath(path or '')
     while d and d != os.path.dirname(d):
         g = os.path.join(d, '.git')
-        if os.path.isdir(g):
+        if os.path.isfile(os.path.join(g, 'HEAD')):
             return d, g
         if os.path.isfile(g):
             try:
@@ -43,6 +43,7 @@ def git_dir(path):
                 return None, None
             if line.startswith('gitdir:'):
                 return d, os.path.normpath(os.path.join(d, line[len('gitdir:'):].strip()))
+            return None, None
         d = os.path.dirname(d)
     return None, None
 

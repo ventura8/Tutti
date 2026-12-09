@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from . import autopilot, backlog, config, github, priority, remote, review, workers, worktree
+from . import autopilot, backlog, config, depbots, github, priority, remote, review, workers, worktree
 
 AHEAD = 3            # fresh tasks kept queued per parallel run: enough to never idle, never a flood
 FILL_EVERY = 600     # seconds between reads of a repo's sources while the room stays unfilled
@@ -312,6 +312,18 @@ def merge(task, url, base, reviewer, run=git, gh=github.run):
     return 'done', f'reviewed clean by {reviewer} and merged into {base}: {url}'
 
 
+def _dependabot_hold(cfg, task, url, wt, gh):
+    """Reason string when Dependabot auto-merge policy refuses this PR (posting the waiting comment), else ''."""
+    if not depbots.is_dependabot_pr({'headRefName': task.get('branch')}, task):
+        return ''
+    pr_meta = depbots.read_pr_meta(url, run=gh, cwd=wt)
+    ok, why = depbots.may_auto_merge(cfg, pr_meta, task)
+    if not ok:
+        depbots.comment_waiting_for_owner(url, why, run=gh, cwd=wt)
+        return why
+    return ''
+
+
 def publish_reviewed(cfg, task, base, reviewer, run=git, gh=github.run):
     """(status, note) after a clean review of the rebased branch: pushed, a pull request, merged when land is merge."""
     wt = task['worktree']
@@ -332,6 +344,9 @@ def publish_reviewed(cfg, task, base, reviewer, run=git, gh=github.run):
         return 'done', (f'reviewed clean by {reviewer}: pull request {url} into {base}, for a person to merge: it changes '
                         f'{", ".join(touched[:3])}, which the gates themselves run (a result never merges a change to its own '
                         'judge)')
+    hold = _dependabot_hold(cfg, task, url, wt, gh)
+    if hold:
+        return 'done', f'reviewed clean by {reviewer}: pull request {url} into {base}, for the owner to merge ({hold})'
     return merge(task, url, base, reviewer, run, gh)
 
 

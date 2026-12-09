@@ -279,6 +279,12 @@ def external_lock(device):
     return path.replace('{serial}', str(device['serial'])) if path else ''
 
 
+# setsid may still be starting when cleanup runs. Signal the child directly if its group is not ready yet.
+STOP_MONITOR = ('kill -TERM -- "-$monitor" 2>/dev/null || kill -TERM "$monitor" 2>/dev/null; '
+                'for ((i=0; i<20; i++)); do kill -0 -- "-$monitor" 2>/dev/null || break; sleep 0.1; done; '
+                'kill -KILL -- "-$monitor" 2>/dev/null || :; wait "$monitor" 2>/dev/null || :')
+
+
 def external_wrap(found, command, who='tutti'):
     """`command` as a device session (docs/DISPATCH.md, *Prep and restore*). It waits while another tool's lock file
     (devices.<d>.external_lock) is fresher than external_lock_stale_minutes (30), then takes it ("<who> <time>") and
@@ -300,8 +306,7 @@ def external_wrap(found, command, who='tutti'):
     refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
     awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in found)
     # Keep every monitor, including timeout and its adb child, in one process group for teardown.
-    stop = ('if [ -n "${monitor:-}" ]; then kill -TERM -- "-$monitor" 2>/dev/null || kill "$monitor" 2>/dev/null; '
-            'wait "$monitor" 2>/dev/null; fi')
+    stop = 'if [ -n "${monitor:-}" ]; then ' + STOP_MONITOR + '; fi'
     release = '; '.join(x for x in (stop, f'rm -f {users}', f'rm -f {files}' if have else '',
                                      *(prep.release_script(d, p, stale) for d, (p, stale) in zip(found, locks, strict=True))) if x)
     setup = prep.scripts(found)[0]

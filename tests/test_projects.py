@@ -45,6 +45,7 @@ def cfg_of(folder, **over):
 class IdentifyTest(unittest.TestCase):
     def test_a_worktree_leads_to_its_main_checkout_and_origin(self):
         with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, '.git'))  # an empty directory has no repository HEAD
             main = repo(d, worktree=os.path.join(d, 'wt', 'track'))
             found = projects.identify(os.path.join(d, 'wt', 'track'))
             self.assertEqual((found['name'], found['repo'], found['branch']), ('the-map', main, 'detached 01234567'))
@@ -59,9 +60,11 @@ class IdentifyTest(unittest.TestCase):
 
     def test_a_broken_git_file_is_no_repository(self):
         with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, '.git'), 'w', encoding='utf8') as f:
+            nested = os.path.join(repo(d), 'nested')
+            os.mkdir(nested)
+            with open(os.path.join(nested, '.git'), 'w', encoding='utf8') as f:
                 f.write('nonsense')
-            self.assertEqual(projects.git_dir(os.path.join(d, 'x')), (None, None))
+            self.assertEqual(projects.git_dir(os.path.join(nested, 'x')), (None, None))
 
 
 class RepoRunnerTest(unittest.TestCase):

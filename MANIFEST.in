@@ -128,6 +128,7 @@ include tests/test_browser.py
 include tests/test_chat.py
 include tests/test_chat_restart_guard.py
 include tests/test_check_browser_install.py
+include tests/test_check_cache.py
 include tests/test_cli_argv.py
 include tests/test_codewatch.py
 include tests/test_computer_use.py
@@ -150,6 +151,7 @@ include tests/test_deploykeys.py
 include tests/test_deps.py
 include tests/test_devclass.py
 include tests/test_devicecard.py
+include tests/test_device_monitor.py
 include tests/test_devices.py
 include tests/test_devpair.py
 include tests/test_discovered.py
@@ -283,6 +285,7 @@ include tests/test_watchdog_bind.py
 include tests/test_week.py
 include tests/test_welcome.py
 include tests/test_winhelpers.py
+include tests/test_workerstrip.py
 include tests/test_workq.py
 include tests/test_worktree.py
 include tests/tmpdirs.py
@@ -423,6 +426,7 @@ include tutti/priority.py
 include tutti/procs.py
 include tutti/projects.py
 include tutti/qr.py
+include tutti/queuedcheck.py
 include tutti/quietmode.py
 include tutti/readers.py
 include tutti/recovery.py
@@ -532,11 +536,13 @@ include tutti/web/userstab.js
 include tutti/web/vpn.js
 include tutti/web/welcome.js
 include tutti/web/where.js
+include tutti/web/workerstrip.js
 include tutti/welcome.py
 include tutti/winhelpers.py
 include tutti/winsession.py
 include tutti/wireguard.py
 include tutti/workers.py
+include tutti/workerstrip.py
 include tutti/workq.py
 include tutti/worktree.py
 include tutti/yamledit.py

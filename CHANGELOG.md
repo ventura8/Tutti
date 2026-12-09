@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Device runs stop stubborn monitor helpers before release. The check suite reuses Chromium when Playwright can launch it (t175).
+
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last
   read), each reading time is parsed once, the model servers' answers for the cards are reused for 15 s and refreshed
   behind them, a scout's measured cost is worked out only when its files change, and a queued task's steps in the views
@@ -19,6 +21,13 @@
 ### Added
 
 - Slack and Discord also get the Needs attention items that ask for action, each once while it lasts (t954, docs/NEEDS.md).
+- Dashboard: a small read-only **Workers** strip below the At a glance tiles shows, per worker kind (Claude subagents
+  not included), how many delegated runs are running, queued, and finished in the last hour with their exit codes (`rc`),
+  from the existing run state (`tutti/workerstrip.py`, `docs/DASHBOARD.md`).
+- Dependabot handling policy: `dependabot.auto_merge` (`patch`, `minor` default, or `none`) controls which Dependabot pull
+  requests Tutti automation (`tutti/fill.py`, `tutti/selfimprove.py`) may auto-merge; major-version bumps are refused unless
+  the pull request has the `owner-approved` label, and Tutti posts a comment that it waits for the owner
+  (docs/SECURITY-INTAKE.md).
 - The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
   `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).
 - CLI workers run on another machine while this one is in use or in its quiet hours: `workers.<w>.away_machines` names
@@ -29,6 +38,7 @@
 - Linear two-way backlog sync (`tutti linear status|sync`): syncs Tutti backlog tasks with Linear issues per configured
   repo/project mapping (`linear:` in config, `TUTTI_LINEAR_KEY` in `~/.config/tutti/linear.env`, docs/LINEAR.md) (t185).
 - `tutti detect` lists each machine’s GPUs and NPUs. Dispatch benchmarks include detected GPU memory and NPU presence (t184).
+- Projects can run a delayed required GitHub Actions `check` on a household worker and report `tutti-check` on the PR commit.
 
 - One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
   and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is

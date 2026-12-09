@@ -2,11 +2,12 @@
 the owner's messages, queueing and dropping. Fake gh calls only."""
 import copy
 import json
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
-from tutti import backlog, config, depbots, github, review
+from tutti import backlog, config, depbots, fill, github, review, selfimprove
 
 S = config.DEFAULTS['depbots']
 PRS = [
@@ -214,6 +215,136 @@ class PartialReadTest(unittest.TestCase):
         both['a'] = {**both['a'], 'alerts': [], 'started': 1}
         depbots.apply(cfg, data, both)
         self.assertEqual([t['status'] for t in data['tasks']], ['dropped', 'queued'])   # b's alert does not keep a's task
+
+
+def _done(rc=0, out='', err=''):
+    return subprocess.CompletedProcess(['gh'], rc, out, err)
+
+
+class DependabotPolicyTests(unittest.TestCase):
+    def _cfg(self, mode='minor'):
+        cfg = copy.deepcopy(config.DEFAULTS)
+        cfg['dependabot'] = {'auto_merge': mode}
+        return cfg
+
+    def test_config_default_and_validation(self):
+        self.assertEqual(config.DEFAULTS['dependabot']['auto_merge'], 'minor')
+        for good in ('patch', 'minor', 'none'):
+            self.assertEqual(depbots.errors(self._cfg(good)), [])
+        errs = depbots.errors(self._cfg('major'))
+        self.assertTrue(any('dependabot.auto_merge' in e for e in errs))
+        bad = copy.deepcopy(config.DEFAULTS)
+        bad['dependabot'] = 'minor'
+        self.assertTrue(any('mapping' in e for e in depbots.errors(bad)))
+
+    def test_policy_matrix_and_owner_approved_label(self):
+        patch_pr = {'title': 'Bump ruff from 0.17.2 to 0.17.4', 'author': {'login': 'dependabot[bot]'}, 'labels': []}
+        minor_pr = {'title': 'Bump ruff from 0.17.2 to 0.18.0', 'author': {'login': 'dependabot[bot]'}, 'labels': []}
+        major_pr = {'title': 'Bump pillow from 12.3.0 to 13.0.0', 'author': {'login': 'dependabot[bot]'}, 'labels': []}
+        approved = {**major_pr, 'labels': [{'name': 'owner-approved'}]}
+        human_pr = {'title': 'Bump pillow from 12.3.0 to 13.0.0', 'author': {'login': 'alice'}, 'labels': []}
+
+        self.assertTrue(depbots.may_auto_merge(self._cfg('minor'), patch_pr)[0])
+        self.assertTrue(depbots.may_auto_merge(self._cfg('minor'), minor_pr)[0])
+        self.assertFalse(depbots.may_auto_merge(self._cfg('minor'), major_pr)[0])
+        self.assertTrue(depbots.may_auto_merge(self._cfg('minor'), approved)[0])
+        self.assertTrue(depbots.may_auto_merge(self._cfg('minor'), human_pr)[0])
+
+        self.assertTrue(depbots.may_auto_merge(self._cfg('patch'), patch_pr)[0])
+        self.assertFalse(depbots.may_auto_merge(self._cfg('patch'), minor_pr)[0])
+        self.assertFalse(depbots.may_auto_merge(self._cfg('patch'), major_pr)[0])
+        self.assertTrue(depbots.may_auto_merge(self._cfg('patch'), approved)[0])
+
+        self.assertFalse(depbots.may_auto_merge(self._cfg('none'), patch_pr)[0])
+        self.assertFalse(depbots.may_auto_merge(self._cfg('none'), minor_pr)[0])
+        self.assertFalse(depbots.may_auto_merge(self._cfg('none'), major_pr)[0])
+        self.assertTrue(depbots.may_auto_merge(self._cfg('none'), approved)[0])
+
+    def _fill_run(self, wt, *args):
+        if args[:2] == ('log', '-1'):
+            return _done(0, 'Bump pillow from 12.3.0 to 13.0.0\n')
+        if args[:2] == ('rev-parse', 'HEAD'):
+            return _done(0, 'abc123\n')
+        return _done(0, '')
+
+    def test_fill_publish_refuses_major_dependabot_and_comments(self):
+        cfg = self._cfg('minor')
+        cfg['autopilot']['repos'] = {'app': {'path': '/app', 'land': 'merge', 'base': 'main'}}
+        task = {'id': 't1', 'repo': 'app', 'source': 'depbot:dependabot', 'title': 'Bump pillow from 12.3.0 to 13.0.0',
+                'worktree': '/wt', 'branch': 'dependabot/pip/pillow-13.0.0', 'attempts': [{}]}
+        seen = []
+
+        def fake_gh(cmd, **kw):
+            seen.append(cmd)
+            if cmd[:3] == ['gh', 'pr', 'create']:
+                return _done(0, 'https://github.example/o/r/pull/9\n')
+            if cmd[:3] == ['gh', 'pr', 'view']:
+                return _done(0, json.dumps({'title': task['title'], 'author': {'login': 'dependabot[bot]'},
+                                            'headRefName': task['branch'], 'labels': []}))
+            return _done(0, '')
+
+        status, note = fill.publish_reviewed(cfg, task, 'main', 'cheap', run=self._fill_run, gh=fake_gh)
+        self.assertEqual(status, 'done')
+        self.assertIn('waiting for the owner', note)
+        self.assertFalse(any(c[:3] == ['gh', 'pr', 'merge'] for c in seen))
+        comments = [c for c in seen if c[:3] == ['gh', 'pr', 'comment']]
+        self.assertEqual(len(comments), 1)
+        self.assertIn('waits for the owner', comments[0][comments[0].index('--body') + 1])
+
+    def test_fill_publish_merges_owner_approved_major_dependabot(self):
+        cfg = self._cfg('minor')
+        cfg['autopilot']['repos'] = {'app': {'path': '/app', 'land': 'merge', 'base': 'main'}}
+        task = {'id': 't1', 'repo': 'app', 'source': 'depbot:dependabot', 'title': 'Bump pillow from 12.3.0 to 13.0.0',
+                'worktree': '/wt', 'branch': 'dependabot/pip/pillow-13.0.0', 'attempts': [{}]}
+        seen = []
+
+        def fake_gh(cmd, **kw):
+            seen.append(cmd)
+            if cmd[:3] == ['gh', 'pr', 'create']:
+                return _done(0, 'https://github.example/o/r/pull/9\n')
+            if cmd[:3] == ['gh', 'pr', 'view']:
+                return _done(0, json.dumps({'title': task['title'], 'author': {'login': 'dependabot[bot]'},
+                                            'headRefName': task['branch'], 'labels': [{'name': 'owner-approved'}]}))
+            return _done(0, '')
+
+        status, note = fill.publish_reviewed(cfg, task, 'main', 'cheap', run=self._fill_run, gh=fake_gh)
+        self.assertEqual(status, 'done')
+        self.assertIn('merged into main', note)
+        self.assertTrue(any(c[:3] == ['gh', 'pr', 'merge'] for c in seen))
+        self.assertFalse(any(c[:3] == ['gh', 'pr', 'comment'] for c in seen))
+
+    def test_selfimprove_refuses_major_dependabot_once_and_merges_when_approved(self):
+        cfg = self._cfg('minor')
+        cfg['projects'] = {'App': {'repo': 'o/r', 'self_improve': {'tasks': True, 'autopilot_repo': 'app', 'merge': True}}}
+        task = {'id': 't2', 'repo': 'app', 'status': 'review', 'pr': 'https://github.example/o/r/pull/12', 'source': 'depbot:dependabot'}
+        st = {'reviews': {'o/r#12': {'at': 1.0, 'sha': 'sha1'}}}
+        labels = []
+        seen = []
+
+        def fake_gh(cmd, **kw):
+            seen.append(cmd)
+            if cmd[:3] == ['gh', 'pr', 'view']:
+                return _done(0, json.dumps({'state': 'OPEN', 'isDraft': False, 'reviewDecision': '', 'mergeable': 'MERGEABLE',
+                                            'statusCheckRollup': [{'conclusion': 'SUCCESS'}], 'baseRefName': 'main',
+                                            'headRefOid': 'sha1', 'title': 'Bump pillow from 12.3.0 to 13.0.0',
+                                            'author': {'login': 'dependabot[bot]'}, 'headRefName': 'dependabot/pip/pillow-13.0.0',
+                                            'labels': labels}))
+            if cmd[:2] == ['gh', 'api']:
+                return _done(0, json.dumps({'data': {'repository': {'pullRequest': {
+                    'reviewThreads': {'nodes': [], 'pageInfo': {'hasNextPage': False, 'endCursor': None}}}}}}))
+            return _done(0, '')
+
+        with mock.patch.object(selfimprove, 'review_finished', return_value=True):
+            self.assertIsNone(selfimprove.advance(cfg, task, st, 10.0, run=fake_gh))
+            self.assertIsNone(selfimprove.advance(cfg, task, st, 20.0, run=fake_gh))
+        self.assertFalse(any(c[:3] == ['gh', 'pr', 'merge'] for c in seen))
+        self.assertEqual(len([c for c in seen if c[:3] == ['gh', 'pr', 'comment']]), 1)
+
+        labels.append({'name': 'owner-approved'})
+        with mock.patch.object(selfimprove, 'review_finished', return_value=True):
+            ev = selfimprove.advance(cfg, task, st, 30.0, run=fake_gh)
+        self.assertEqual(ev, 't2: merged o/r#12')
+        self.assertTrue(any(c[:3] == ['gh', 'pr', 'merge'] for c in seen))
 
 
 if __name__ == '__main__':

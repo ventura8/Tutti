@@ -480,6 +480,8 @@ class Collector:
         from . import waitlist  # the Queued list beside Running jobs: everything waiting and why
         live = sum(1 for j in out['jobs']['items'] if j.get('status') in ('running', 'stalled', 'starting'))
         out['queue'] = waitlist.view(self.cfg, out['where'], live, can_act=self.can_act())
+        from . import workerstrip  # read-only Workers strip: running, queued, and last-hour finished runs per worker kind
+        out['worker_strip'] = workerstrip.view(self.cfg, out['jobs']['items'], out['queue'], self.clock())
         out['idle_with_work'] = idlecheck.find(out)   # t254: room somewhere while queued work waits, with the queue's reasons
         out['idle_log'] = idle_log(self.cfg, out['idle_with_work'])   # t254: each new case, kept, the last few shown
         out['selftest'] = selftest.load(self.cfg)   # t241: the last live self-test

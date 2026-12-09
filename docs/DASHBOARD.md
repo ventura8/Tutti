@@ -32,6 +32,13 @@ Until the first state arrives, every card shows skeleton placeholders: shimmerin
 Material apps do, instead of a blank card. The first render swaps them for the content; screen readers still hear
 "Loading…", and with reduced motion the bars stay still.
 
+## Workers strip
+
+Below the **At a glance** tiles, a read-only **Workers** strip summarizes delegated runs from the existing run state
+(`worker_strip` in `/api/state`, `tutti/workerstrip.py`). Per worker kind, it shows how many runs are currently running,
+how many backlog tasks are queued for it, and how many runs finished in the last hour together with their exit codes
+(`rc`). Claude Code subagents are tracked separately outside Tutti's run state and are not included.
+
 ## Install it as an app
 
 Open the page in Chrome or Edge and choose **Install app** (the button in the bar, or the browser's install icon). It
@@ -607,3 +614,16 @@ finished-jobs filter and the project filter are kept by item id across refreshes
 (sessionStorage); the render's own opening of a fold is not taken for the owner's choice. A class that sets a
 `display` gets a `[hidden]` rule beside it (a test lists them), so the Users view shows only in its tab, for an admin
 with sign-in on.
+
+## Queued Actions checks
+
+For the project matching the Tutti checkout's GitHub origin, the fallback defaults to the first SSH or WSL worker in routing order.
+For a trusted project with `repo: owner/name`, set `queued_check_machine` to the configured name of the household NUC
+or another worker. If that worker is unavailable, Tutti tries other SSH and WSL workers in routing order. Set `queued_check_minutes` to change the default 30-minute threshold. The Projects panel shows the
+queued Actions job's creation time in UTC and a billing hint after that threshold.
+
+The dashboard uses its signed-in `gh` CLI to read Actions jobs and required PR checks and write commit statuses.
+The worker needs Git read access to the repository. For a same-repository PR, Tutti confirms the queued job is required,
+runs `bash scripts/check.sh` in a temporary clone pinned to the observed PR head, and publishes success or failure as
+`tutti-check`. Fork PRs receive the dashboard hint only. A worker or checkout failure is retried on a later refresh.
+GitHub still requires the original `check` wherever branch protection names it. A passing `tutti-check` provides a separate verdict.

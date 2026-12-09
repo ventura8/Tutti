@@ -787,3 +787,6 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
 
 - Dependency intake (t169). Branch names are chosen by contributors. Check the author before applying branch naming rules,
   and preserve the distinction between an app identity and an ordinary login when normalizing API responses.
+
+- Some household runners mount the Playwright browser cache read-only. For queued Actions checks, the worker uses its writable
+  user cache when the configured browser directory is read-only, so the pinned Chromium release can be installed.

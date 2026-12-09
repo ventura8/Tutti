@@ -41,6 +41,7 @@ copy of it and leaves the rest of the file as it was. Commit it like any other c
 | Take it | `backlog_claim` | `tutti backlog claim <id> --who <session>` |
 | Record progress (kept while the task runs; the reply counts the saved notes) | `backlog_update` | `tutti backlog note <id> --note "<text>"` |
 | Use a machine or a device | `lease_claim`, `lease_release`, `leases` | `tutti lease claim machine\|device <name> --who <session> --task <id>` |
+| Drive Chrome (browser agents) | `lease_claim` kind `browser`, name `chrome` | `tutti lease claim chrome --who <session> --task <id> --wait 300` |
 | Run tests elsewhere | `test_on` | `tutti test`, `tutti dispatch` |
 | Report a usage reading | `usage_report` | `tutti usage log <account> <percent>` |
 | Ask the owner | `ask_owner` | `tutti needs ask <id> "<question>" --option a --option b` |
@@ -59,6 +60,9 @@ copy of it and leaves the rest of the file as it was. Commit it like any other c
   to the same session as claimed, with the answer in its notes, never to the autopilot.
 - A device lease also claims the device itself (`tutti devices claim`), so its settings stay while the session uses it.
   Another session's live lease is refused with who holds it and until when.
+- A **browser** lease (`chrome`, or any short name such as `chrome-nuc`) keeps browser agents from driving the same Chrome at
+  once. It needs no config entry, lasts 30 minutes by default so a crashed agent frees it, and `--wait <seconds>` (MCP `wait`,
+  at most 600) queues behind the holder, checking every 5 seconds, before it claims or refuses.
 
 `$TUTTI_SESSION` names the session when `--who` is left out. Changing tools need the `admin` role (docs/CONNECT.md).
 

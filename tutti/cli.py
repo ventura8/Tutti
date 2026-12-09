@@ -1729,14 +1729,17 @@ def cmd_lease(cfg, a):
     from . import intake
     now = time.time()
     who = a.who or os.environ.get('TUTTI_SESSION') or ''
+    lease_args(a)
     try:
+        if a.action == 'claim' and a.wait > 0:
+            now = wait_for_lease(cfg, a, who, now)
         if a.action == 'list':
             print(intake.lease_lines(intake.read_leases(cfg), now))
             return 0
         if not (a.kind and a.name):
-            raise intake.IntakeError(f'name what: tutti lease {a.action} device|machine <name> --who <session>')
+            raise intake.IntakeError(f'name what: tutti lease {a.action} device|machine|browser <name> --who <session>')
         if not intake.known(cfg, a.kind, a.name):
-            raise intake.IntakeError(f'no {a.kind} "{a.name}" in {cfg["_path"]}: `tutti {a.kind}s` lists them')
+            raise intake.IntakeError(unknown_lease(cfg, a.kind, a.name))
         with intake.leases_locked(cfg) as data:
             if a.action == 'claim':
                 lease = intake.claim(data, a.kind, a.name, who, a.task, a.minutes, now)
@@ -1758,6 +1761,32 @@ def cmd_lease(cfg, a):
     print(f'{a.kind} {a.name}: {"leased to " + who if a.action == "claim" else "released"}'
           + (f' for {lease["task"]}' if lease.get('task') else ' (no task: it shows as work outside Tutti)'))
     return 0
+
+
+def lease_args(a):
+    """`chrome` is the browser lease named chrome; a browser's default lease is short (t978)."""
+    from . import intake
+    if a.kind == 'chrome':
+        a.kind, a.name = 'browser', a.name or 'chrome'
+    if getattr(a, 'minutes', None) is None:
+        a.minutes = intake.BROWSER_MINUTES if a.kind == 'browser' else intake.DEFAULT_MINUTES
+    a.wait = float(getattr(a, 'wait', 0) or 0)
+
+
+def unknown_lease(cfg, kind, name):
+    if kind == 'browser':
+        return f'browser "{name}": a short lower-case name (chrome, chrome-nuc), at most 32 letters, digits or dashes'
+    return f'no {kind} "{name}" in {cfg["_path"]}: `tutti {kind}s` lists them'
+
+
+def wait_for_lease(cfg, a, who, now, sleep=time.sleep, clock=time.time):
+    """Waits (up to --wait seconds) while another session holds the lease: the queue for a shared browser (t978)."""
+    from . import intake
+    deadline = now + a.wait
+    while intake.held_by_other(intake.read_leases(cfg), a.kind, a.name, who, now) and now < deadline:
+        sleep(min(5.0, max(deadline - now, 0.1)))
+        now = clock()
+    return now
 
 
 def cmd_intake(cfg, a):
@@ -2489,13 +2518,16 @@ def parser():
     s.add_argument('--merged-into', help='link: the task it was folded into ("" clears)')
     s.add_argument('--force', action='store_true', help='done, rm: close a task another session has claimed (needs --reason)')
     s.add_argument('--reason', help='done, rm with --force: why it is closed over the other session\'s claim (kept on the task)')
-    s = add('lease', cmd_lease, 'a session\'s lease on a machine or a device for a task (docs/INTAKE.md): claim, release, list')
+    s = add('lease', cmd_lease, 'a session\'s lease on a machine, a device or a browser for a task (docs/INTAKE.md): claim, '
+                                'release, list; `tutti lease claim chrome` is the browser lease browser agents hold')
     s.add_argument('action', nargs='?', default='list', choices=['claim', 'release', 'list'])
-    s.add_argument('kind', nargs='?', choices=['machine', 'device'])
+    s.add_argument('kind', nargs='?', choices=['machine', 'device', 'browser', 'chrome'])
     s.add_argument('name', nargs='?')
     s.add_argument('--who', help='the session (default $TUTTI_SESSION)')
     s.add_argument('--task', help='claim: the backlog task it is for (t123); without one it shows as work outside Tutti')
-    s.add_argument('--minutes', type=int, default=120, help='claim: how long (default 120)')
+    s.add_argument('--minutes', type=int, help='claim: how long (default 120; a browser 30, so a crashed agent frees it soon)')
+    s.add_argument('--wait', type=float, default=0, help='claim: wait up to this many seconds for another session\'s lease to end '
+                                                         '(a browser queue); 0 refuses at once')
     s = add('intake', cmd_intake, 'work outside Tutti: commits in the autopilot repos and leases that no Tutti task explains '
                                   '(the last 24 h; docs/INTAKE.md)')
     s.add_argument('--json', action='store_true')

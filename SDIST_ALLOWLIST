@@ -136,6 +136,7 @@ tests/test_check_cache.py
 tests/test_check_changelog.py
 tests/test_cli_argv.py
 tests/test_cli_missing.py
+tests/test_prmerge.py
 tests/test_codewatch.py
 tests/test_computer_use.py
 tests/test_conduct.py
@@ -447,6 +448,7 @@ tutti/remote.py
 tutti/report.py
 tutti/reroute.py
 tutti/resolver.py
+tutti/prmerge.py
 tutti/review.py
 tutti/rolematrix.py
 tutti/roles.py

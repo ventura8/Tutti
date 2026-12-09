@@ -40,6 +40,8 @@ python3 bin/tutti --config tutti.config.example.yaml config
 - **Pins.** GitHub Actions by full commit SHA with a version comment; Python tools with `==`.
 - **Worktrees only.** The household's install tree (the checkout the live dashboard runs from) stays on `main`: never check
   out a branch there. Feature work happens in its own worktree (`git worktree add ../tutti-wt-<name> <branch>`).
+- **Merging.** Merge a pull request only with `tutti pr merge <n>` (or `--wait`), never `gh pr merge`: it refuses while
+  any check is pending, failed or missing, and squash-merges with `--auto` once all passed.
 - **Ask first:** pushing, tagging, publishing to npm, changing the licence, editing `.github/workflows/`.
 - **Never** run a command against a real machine from a test; tests use the `local` transport and temp folders.
 - Quiet mode: before a heavy local run (tests, docker, builds, a local model) run `tutti quiet status`; on exit 0 a person

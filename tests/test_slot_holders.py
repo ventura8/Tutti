@@ -11,7 +11,8 @@ SLOT = os.path.join(os.path.dirname(__file__), '..', 'scripts', 'slot.sh')
 class Holders(unittest.TestCase):
     def test_a_waiter_reports_its_place_and_a_stale_holder(self):
         with tempfile.TemporaryDirectory() as d:
-            env = {**os.environ, 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0', 'SLOT_POLL': '0.2',
+            env = {**os.environ, 'SLOT_LOCKS': '', 'SLOTS': '1', 'SLOT_LOCK_PREFIX': os.path.join(d, 's-'), 'MIN_FREE_GB': '0',
+                   'SLOT_POLL': '0.2',
                    'THERMAL_GLOB': os.path.join(d, 'none'), 'NVIDIA_SMI': 'none', 'SLOT_REPORT_S': '0', 'SLOT_STALE_H': '0'}
             holder = subprocess.Popen(['bash', SLOT, 'sleep', '3'], env=env, stderr=subprocess.PIPE, text=True)
             for _ in range(50):

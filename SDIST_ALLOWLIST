@@ -40,6 +40,7 @@ docs/HOUSEHOLD.md
 docs/INSTALL.md
 docs/INTAKE.md
 docs/LESSONS.md
+docs/LINEAR.md
 docs/MACHINES.md
 docs/MOVE.md
 docs/NEEDS.md
@@ -51,6 +52,7 @@ docs/REPORT.md
 docs/ROADMAP.md
 docs/SCOUTS.md
 docs/SECURITY-AUDIT-2026-11.md
+docs/SECURITY-AUDIT-2026-12.md
 docs/SECURITY-INTAKE.md
 docs/SELFHEAL.md
 docs/TELEMETRY.md
@@ -102,6 +104,7 @@ tests/fixtures/sigstore/gh-verify-v0.5.2.json
 tests/run.py
 tests/test_a11y_js.py
 tests/test_absence.py
+tests/test_accelerators.py
 tests/test_agentsview.py
 tests/test_agy_guide_reads.py
 tests/test_aiassist.py
@@ -142,6 +145,7 @@ tests/test_delegate_fixrounds.py
 tests/test_delegate_fresh.py
 tests/test_delegate_track.py
 tests/test_depbots.py
+tests/test_deploykeys.py
 tests/test_deps.py
 tests/test_devclass.py
 tests/test_devicecard.py
@@ -183,6 +187,7 @@ tests/test_layout_cards.py
 tests/test_limit.py
 tests/test_limit_heat_e2e.py
 tests/test_limits.py
+tests/test_linearsync.py
 tests/test_linkheal.py
 tests/test_local_share.py
 tests/test_local_vram.py
@@ -196,6 +201,7 @@ tests/test_netpolicy.py
 tests/test_openai_api.py
 tests/test_openai_chat.py
 tests/test_orchestrator.py
+tests/test_organization.py
 tests/test_outside_js.py
 tests/test_owner.py
 tests/test_ownerday.py
@@ -280,6 +286,7 @@ tests/test_worktree.py
 tests/tmpdirs.py
 tutti.config.example.yaml
 tutti/__init__.py
+tutti/accelerators.py
 tutti/adbhost.py
 tutti/adbpair.py
 tutti/agentsview.py
@@ -329,6 +336,7 @@ tutti/decisional.py
 tutti/decisions.py
 tutti/delegate.py
 tutti/depbots.py
+tutti/deploykeys.py
 tutti/deps.py
 tutti/devclass.py
 tutti/devicecard.py
@@ -384,6 +392,8 @@ tutti/jobprogress.py
 tutti/keepon.py
 tutti/lanmedia.py
 tutti/layout_cards.py
+tutti/linear.py
+tutti/linearsync.py
 tutti/linkheal.py
 tutti/local.py
 tutti/mainmachine.py
@@ -398,6 +408,7 @@ tutti/netpolicy.py
 tutti/official.py
 tutti/openai_api.py
 tutti/openapi.py
+tutti/organization.py
 tutti/owner.py
 tutti/ownerday.py
 tutti/pacing.py

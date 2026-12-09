@@ -156,6 +156,10 @@ def save_clients(cfg, a, out, io):
 
 
 def print_users(cfg, out, now):
+    if 'organization' in cfg:
+        for sub, role in sorted(cfg['organization']['members'].items()):
+            print(f'  {role:8} {sub}', file=out)
+        return 0
     users = auth.Users(config.state_dir(cfg)).all()
     if not users:
         print('nobody has signed in yet: the first sign-in becomes admin', file=out)
@@ -179,6 +183,9 @@ def status(cfg, out):
     print(f'origins to authorize: {", ".join(js_origins(cfg))}', file=out)
     for problem in auth.network_errors(cfg):
         print(f'not allowed: {problem}', file=out)
+    if 'organization' in cfg:
+        print(f'organization roster: {len(cfg["organization"]["members"])} staff', file=out)
+        return 0
     print(f'users: {len(users)} ({admins} admin); live invites: {live}', file=out)
     return 0
 
@@ -186,6 +193,9 @@ def status(cfg, out):
 def cmd_auth(cfg, a, out=sys.stdout, io=None):
     io = io or {}
     try:
+        if 'organization' in cfg and a.action in ('promote', 'reset-admin'):
+            say('the organization roster controls dashboard roles: edit organization.members and restart the dashboard')
+            return 2
         if a.action == 'setup':
             return setup(cfg, a, out, io)
         if a.action == 'users':

@@ -120,11 +120,22 @@ class DesktopSession(unittest.TestCase):
         from tutti import winsession
         line = winsession.wrap('pwsh -c ".\\build.ps1 pipeline"', 'ventu', 'C:\\R', before='test -e x && exit 3')
         self.assertTrue(line.startswith('test -e x && exit 3; '))
-        for part in ('/ru ventu /it', 'schtasks.exe /run', 'schtasks.exe /delete', 'rc.txt', 'cd /d C:\\R', 'trap'):
+        for part in ('/ru ventu /it', 'schtasks.exe /run', 'schtasks.exe /delete', 'rc.txt', 'cd /d "C:\\R"', 'trap'):
             self.assertIn(part, line)
         self.assertNotIn('/rp', line)
         subprocess.run(['bash', '-n', '-c', line], check=True)
         self.assertIn('tutti_after', line)
+
+    def test_desktop_fields_are_checked_at_config_and_generation_time(self):
+        from tutti import winsession
+        line = winsession.wrap('echo ready', 'Example User', r'C:\Build & Test')
+        self.assertIn('cd /d "C:\\Build & Test"', line)
+        self.assertIn('mktemp -d', line)
+        for user, cwd in [('name\n', ''), ('..', ''), ('example', 'bad"path'), ('example', '%PATH%')]:
+            with self.subTest(user=user, cwd=cwd):
+                self.assertTrue(winsession.errors('suite.desktop', {'user': user, 'dir': cwd}))
+                with self.assertRaises(ValueError):
+                    winsession.wrap('echo ready', user, cwd)
 
     def test_the_dispatcher_wraps_a_desktop_suite_and_checks_its_config(self):
         from tutti import winsession

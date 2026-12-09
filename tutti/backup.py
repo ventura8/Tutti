@@ -66,22 +66,24 @@ def create(cfg, now=None, version=''):
     if cfg_path and os.path.isfile(cfg_path):
         entries.append((cfg_path, 'config.yaml'))
     entries += [(os.path.join(state, rel), os.path.join('state', rel)) for rel in members(state)]
-    tmp = os.path.join(dest, '.' + name + '.tmp')
+    tmp = None
     try:
-        with tarfile.open(tmp, 'w:gz') as tar:
-            for src, arc in entries:
-                try:
-                    files[arc] = {'size': os.path.getsize(src), 'sha256': _sha(src)}
-                    tar.add(src, arcname=arc, recursive=False)
-                except OSError:
-                    files.pop(arc, None)   # a file that went away while the backup ran (a finished job's log)
-            doc = json.dumps({'version': version, 'created': now, 'files': files}, indent=1).encode()
-            info = tarfile.TarInfo('MANIFEST.json')
-            info.size, info.mtime = len(doc), int(now)
-            tar.addfile(info, io.BytesIO(doc))
+        with tempfile.NamedTemporaryFile(dir=dest, prefix='.' + name, suffix='.tmp', delete=False) as stream:
+            tmp = stream.name
+            with tarfile.open(fileobj=stream, mode='w:gz') as tar:
+                for src, arc in entries:
+                    try:
+                        files[arc] = {'size': os.path.getsize(src), 'sha256': _sha(src)}
+                        tar.add(src, arcname=arc, recursive=False)
+                    except OSError:
+                        files.pop(arc, None)   # a file that went away while the backup ran (a finished job's log)
+                doc = json.dumps({'version': version, 'created': now, 'files': files}, indent=1).encode()
+                info = tarfile.TarInfo('MANIFEST.json')
+                info.size, info.mtime = len(doc), int(now)
+                tar.addfile(info, io.BytesIO(doc))
         os.replace(tmp, os.path.join(dest, name))
     except OSError as e:
-        if os.path.exists(tmp):
+        if tmp and os.path.exists(tmp):
             os.remove(tmp)
         raise BackupError(f'backup: writing {name} into {dest} failed ({e}): check the free space and that the folder is '
                           'mounted, then retry') from e
@@ -90,12 +92,15 @@ def create(cfg, now=None, version=''):
 
 def manifest_ok(manifest, seen):
     """[problems]: a file the manifest names that is missing from the archive or differs from it."""
-    out = []
-    for arc, want in (manifest.get('files') or {}).items():
+    files = manifest.get('files')
+    if not isinstance(files, dict):
+        return ['the manifest needs a files mapping: restore another backup']
+    out = [f'{arc} is absent from the manifest' for arc in sorted(seen.keys() - files.keys())]
+    for arc, want in files.items():
         got = seen.get(arc)
         if got is None:
             out.append(f'{arc} is missing')
-        elif got != want['sha256']:
+        elif not isinstance(want, dict) or got != want.get('sha256'):
             out.append(f'{arc} differs from its checksum')
     return out
 

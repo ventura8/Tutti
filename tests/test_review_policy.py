@@ -202,3 +202,29 @@ class ModesTest(unittest.TestCase):
         self.assertIn("review.modes.copilot is 'sometimes': use never, on_pr_open, on_new_pushes, on_pr_ready_to_merge", errs)
         errs = '\n'.join(config.validate(config.normalise({'review': {'modes': ['copilot']}})))
         self.assertIn('review.modes is', errs)
+
+
+class SecurityRoundTest(unittest.TestCase):
+    def test_partial_round_retries_only_missing_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = cfg_of(folder)
+            fake = FakeGh()
+            with mock.patch.object(review, 'security_scout', side_effect=['scout unavailable', '']) as scout:
+                self.assertFalse(review.security_round(cfg, 'o/Tutti', 7, fake, lambda _: None))
+                self.assertTrue(review.security_round(cfg, 'o/Tutti', 7, fake, lambda _: None))
+                self.assertTrue(review.security_round(cfg, 'o/Tutti', 7, fake, lambda _: None))
+            self.assertEqual(scout.call_count, 2)
+            self.assertEqual([args[-1] for args in fake.calls], ['bugbot run', '@greptileai review', '@coderabbitai review'])
+
+    def test_admin_round_count_overrides_repository_default(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = cfg_of(folder)
+            with mock.patch.object(review, 'security_request', return_value='') as send:
+                self.assertTrue(review.security_round(cfg, 'o/app', 1, None, print))
+                cfg['review']['rounds']['security'] = 0
+                self.assertTrue(review.security_round(cfg, 'o/Tutti', 1, None, print))
+                send.assert_not_called()
+                cfg['review']['rounds']['security'] = 2
+                for _ in range(3):
+                    self.assertTrue(review.security_round(cfg, 'o/app', 1, None, print))
+                self.assertEqual(send.call_count, 8)

@@ -34,6 +34,7 @@ from . import (
     handover,
     helper,
     householdcmd,
+    linearsync,
     local,
     mcpserver,
     move,
@@ -213,6 +214,14 @@ def cmd_self_update(cfg, a):
         code, msg = install.self_update(home_dir, check_only=a.check, skip_verify=skip)
     say(msg)
     return code
+
+
+def cmd_detect(cfg, a):
+    """Report each physical machine, including machines that could not be reached."""
+    from . import accelerators
+    rows = {name: accelerators.probe(machine) for name, machine in cfg['machines'].items() if config.physical(cfg, name) == name}
+    print(json.dumps(rows, indent=2))
+    return int(any('error' in row for row in rows.values()))
 
 
 def cmd_machines(cfg, a):
@@ -2445,6 +2454,7 @@ def parser():
     s = add('workq', cmd_workq, 'the compute work queue: the projects\' gates, tests and reports on machines with a free slot '
                                 '(status, or tick: one round now; docs/FLEET.md)')
     s.add_argument('action', nargs='?', default='status', choices=['status', 'tick'])
+    add('detect', cmd_detect, 'list GPUs and NPUs on every machine, largest known GPU memory first')
     s = add('fleet', cmd_fleet, 'the household\'s local models as workers: every machine\'s Ollama, its models, their kinds, '
                                 'speed and hardware (docs/FLEET.md)')
     s = add('decisional', cmd_decisional, 'the best free model for Tutti\'s own judgement on the strongest suitable machine: status '
@@ -2482,6 +2492,11 @@ def parser():
     s = add('github', githubcmd.cmd, 'connect Tutti to GitHub (pull requests, CI, issues) with a code at github.com/login/device: '
             'status, connect, disconnect, or manifest (the App\'s manifest, for the maintainer)')
     s.add_argument('action', nargs='?', default='status', choices=('status', 'connect', 'disconnect', 'manifest'))
+    s = add('linear', linearsync.cmd, 'two-way sync between Tutti\'s backlog and Linear issues (docs/LINEAR.md): status or sync')
+    s.add_argument('action', nargs='?', default='status', choices=('status', 'sync'))
+    s.add_argument('--repo', help='sync: limit sync to one configured repo name')
+    s.add_argument('--dry-run', action='store_true', help='sync: show planned changes without writing to Linear or the backlog')
+    s.add_argument('--json', action='store_true', help='sync: print the sync summary as JSON')
     s = add('report', report.cmd, 'report a problem to Tutti\'s maintainers: what happened and what you '
                                                           'expected, with a scrubbed diagnostic bundle you see before it is sent')
     s.add_argument('--what', help='what happened (asked when not given)')

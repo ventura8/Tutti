@@ -18,7 +18,7 @@ import tempfile
 import time
 import urllib.request
 
-from . import config, deps, durable, telemetry
+from . import config, deploykeys, deps, durable, telemetry
 
 LOG = 'selfheal.jsonl'
 KEEP = 2000                      # log lines kept
@@ -382,7 +382,7 @@ def check_strays(ctx):
 
 
 CHECKS = (('ollama', check_ollama), ('strays', check_strays), ('needs', check_needs), ('workers', check_workers),
-          ('tunnels', check_tunnels),
+          ('tunnels', check_tunnels), ('deploy-keys', deploykeys.check),
           ('adb', check_adb), ('disk', check_disk), ('state', check_state), ('config', check_config),
           ('dashboard', check_dashboard), ('update', check_update), ('hygiene', check_hygiene))
 

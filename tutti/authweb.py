@@ -12,7 +12,7 @@ import secrets
 import time
 from http.cookies import CookieError, SimpleCookie
 
-from . import __version__, auth, authdevice, config, invites, myschedule
+from . import __version__, auth, authdevice, config, invites, myschedule, organization
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 JSON_TYPE = 'application/json'
@@ -47,8 +47,8 @@ class Runtime:
         self.cfg, self.port, self.clock = cfg, port, clock
         self.client = auth.client_id(cfg)
         hours = (cfg.get('auth') or {}).get('session_hours') or 72
-        self.users = auth.Users(folder, clock)
-        self.sessions = auth.Sessions(folder, hours, clock)
+        self.users = organization.Roster(cfg, folder) if 'organization' in cfg else auth.Users(folder, clock)
+        self.sessions = auth.Sessions(os.path.join(folder, 'organization') if 'organization' in cfg else folder, hours, clock)
         self.invites = invites.Invites(folder, clock)
         self.jwks = jwks or auth.Jwks(clock=clock)
         self.session_cookie, self.login_cookie = f'tutti_session_{port}', f'tutti_login_{port}'
@@ -99,10 +99,11 @@ def current(rt, headers):
     if not s:
         return None, None
     user = rt.users.get(s['sub'])
-    if not user:
+    if not user or ('organization' in rt.cfg and not organization.domain_matches(rt.cfg, s)):
         rt.sessions.drop(sid)
         return None, None
-    rt.users.seen(user['sub'])
+    if 'organization' not in rt.cfg:
+        rt.users.seen(user['sub'])
     return s, user
 
 
@@ -144,6 +145,8 @@ def me(rt, headers):
     out = {'enabled': True, 'client_id': rt.client, 'device': authdevice.enabled(rt.cfg), 'first': not rt.users.all(),
            'signed_in': bool(user)}
     if user:
+        if 'organization_role' in user:
+            out.update(sub=user['sub'], organization_role=user['organization_role'], teams=user['teams'])
         out.update(role=user['role'], email=user['email'], name=user['name'])
     return jsonr(200, out)
 
@@ -248,11 +251,18 @@ def invite_of(data):
 
 def signed_in(rt, headers, who, invite, done_cookie):
     """The user saved (with the invite redeemed under the same lock), a session made and its cookie set."""
-    try:
-        user = rt.users.sign_in(who, invite=invite, invites=rt.invites)
-    except invites.InviteError as e:
-        return 403, {'error': str(e)}, None
-    sid, _csrf = rt.sessions.create(user['sub'])
+    if 'organization' in rt.cfg:
+        if not organization.domain_matches(rt.cfg, who):
+            return 403, {'error': 'this account is outside the configured Workspace domain: sign in with your staff account'}, None
+        user = rt.users.get(who['sub'])
+        if not user:
+            return 403, {'error': 'your sign-in is outside the organization roster: ask the owner to add your subject'}, None
+    else:
+        try:
+            user = rt.users.sign_in(who, invite=invite, invites=rt.invites)
+        except invites.InviteError as e:
+            return 403, {'error': str(e)}, None
+    sid, _csrf = rt.sessions.create(user['sub'], who.get('workspace_domain'))
     secure = secure_request(headers)
     extra = {'Set-Cookie': [set_cookie(rt.session_cookie, sid, rt.sessions.ttl, secure), set_cookie(done_cookie, '', 0, secure)]}
     return 200, {'ok': True, 'role': user['role']}, extra
@@ -383,9 +393,23 @@ def post(rt, headers, path, host, read, inner):
     return allowed_post(rt, headers, path, read, inner, s, user)
 
 
+def organization_refusal(user, path):
+    org_role = user.get('organization_role')
+    if org_role == 'viewer':
+        return 403, {'error': 'organization viewers have read-only access: ask the owner for the member role'}, None
+    if org_role and path in (USERS, INVITES):
+        return 403, {'error': 'organization access comes from its roster: edit organization.members on the coordinator'}, None
+    if org_role == 'admin' and path.startswith('/api/settings'):
+        return 403, {'error': 'only the organization owner may change settings: ask the owner'}, None
+    return None
+
+
 def allowed_post(rt, headers, path, read, inner, s, user):
     """The role check of a signed-in POST, then the answer."""
     role = user['role']
+    refusal = organization_refusal(user, path)
+    if refusal:
+        return refusal
     if role == 'pending' or (role != 'admin' and path not in VIEWER_POST):
         return 403, {'error': 'only an admin may change this: you can look, not change (ask an admin in the Users card)'}, None
     if role != 'admin' and path == '/api/telemetry':   # a viewer's telemetry: errors and use counts only

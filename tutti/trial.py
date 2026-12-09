@@ -167,6 +167,14 @@ def active(cfg, rid):
     return None
 
 
+def send_review(cfg, sc, repo, number, url, task, target, key, gh_fn, post_fn):
+    with scouts.locked(cfg) as data:
+        r = scouts.new_request(data, sc, task, 'review', repo=repo, skill='review')
+        r.update(issue=number, url=url)
+        scouts.send(sc, r, target, key, gh_fn, post_fn)
+    return r
+
+
 def ask_review(cfg, name, repo, number, url, gh_fn=gh, post_fn=scouts.post, env=None, accounts=None, listed=False):
     """Sends the scout a review of one pull request (it answers on the pull request) and returns the request. A pull request
     of the trial whose review already went out is not sent again. `listed`: the scout is in review.reviewers, which is the
@@ -183,10 +191,7 @@ def ask_review(cfg, name, repo, number, url, gh_fn=gh, post_fn=scouts.post, env=
         return sent
     task = TASK.format(repo=repo, number=number, url=url, marker=scouts.REVIEW_MARKER)
     try:
-        with scouts.locked(cfg) as data:
-            r = scouts.new_request(data, sc, task, 'review', repo=repo, skill='review')
-            r.update(issue=number, url=url)
-            scouts.send(sc, r, target, key, gh_fn, post_fn)
+        r = send_review(cfg, sc, repo, number, url, task, target, key, gh_fn, post_fn)
     except BaseException:
         settle(cfg, name, key_of(repo, number), {'status': 'failed'}, new)
         raise

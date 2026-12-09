@@ -30,6 +30,21 @@ class Backup(unittest.TestCase):
         self.cfg = {'_path': self.cfg_path, 'project': {'state': self.state},
                     'backup': {'dest': os.path.join(d.name, 'backups'), 'keep': 2}}
 
+    def test_archive_is_private_even_with_a_permissive_umask(self):
+        old = os.umask(0)
+        try:
+            path = backup.create(self.cfg)
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assertEqual(backup.verify(path), [])
+
+    def test_manifest_accounts_for_every_regular_file(self):
+        manifest = {'files': {'state/a': {'sha256': 'abc'}}}
+        self.assertEqual(backup.manifest_ok(manifest, {'state/a': 'abc'}), [])
+        self.assertIn('config.yaml is absent from the manifest',
+                      backup.manifest_ok(manifest, {'state/a': 'abc', 'config.yaml': 'def'}))
+
     def test_what_goes_in_and_what_stays_out(self):
         self.assertEqual(backup.members(self.state), ['backlog.json', 'chat/a.json'])   # no worktrees, test leftovers, locks
 

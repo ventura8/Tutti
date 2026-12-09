@@ -6,6 +6,8 @@
 
 - `/api/state` answers in milliseconds instead of 4 to 8 s on a real household: the last assembled answer is served while
   one background thread assembles the next, and an admin's change still shows at once (t956).
+- Require the configured author for dependency PR intake and validate Windows desktop fields before dispatch.
+  Create private backups and reject unlisted regular files during verification (t169).
 
 ### Added
 
@@ -17,10 +19,19 @@
   changes come back for the review and the check (t183, docs/WORKERS.md).
 - Slack and Discord: the owner's batches of questions from Tutti also go to an incoming webhook (`integrations.slack.url_env`,
   `integrations.discord.url_env`; the URL stays a secret), mentions neutralised (t181, docs/NEEDS.md).
+- Linear two-way backlog sync (`tutti linear status|sync`): syncs Tutti backlog tasks with Linear issues per configured
+  repo/project mapping (`linear:` in config, `TUTTI_LINEAR_KEY` in `~/.config/tutti/linear.env`, docs/LINEAR.md) (t185).
+- `tutti detect` lists each machine’s GPUs and NPUs. Dispatch benchmarks include detected GPU memory and NPU presence (t184).
+
 - One ssh call per machine per dashboard round: the probe also reads the machine's activity and power, and the Projects
   and energy cards use those readings instead of their own ssh calls (3 calls a machine become 1; an unreachable machine is
   not asked again that round) (t132).
 - Settings has a sticky category list that highlights the section in view and follows the search and changed-only filters (t170).
+- Tutti pull requests request one security review round by default. Admins can change its count with `review.rounds.security` (t168).
+- Organization coordinators can admit staff by verified subject and Workspace domain, assign four roles, and share daily
+  and concurrent autopilot run budgets across each team’s projects (t174).
+- Selfheal grants machines read-only GitHub access to their assigned repositories with per-repository deploy keys (t178).
+
 - Services follow main: the dashboard (with its coordinator) and the failover round fetch origin's default branch (only from
   the configured origin) every `follow_main.minutes` and fast-forward their own checkout, then restart only that service; the
   main machine refreshes a backup's plain copy whenever its commit changes. A feature-branch, dirty or diverged checkout is
@@ -32,6 +43,9 @@
   default checks), Tutti now auto-detects the repository's own check command in order (`scripts/check.sh`,
   `scripts/ci/run-all-checks.sh`, `package.json` `check`/`test` via `npm run`, `pyproject.toml` with `pytest` via
   `python -m pytest`, or `Makefile` `check`/`test` via `make`) and runs it in the run's worktree; explicit config still wins.
+- `docs/SECURITY-INTAKE.md`: documented the research into Cursor (Bugbot, Security Review) and Greptile dashboard report
+  APIs, webhooks, exports and email digests, and why `tutti/depbots.py` continues to ingest both via GitHub pull request
+  review comments (`gh`) without storing third-party API tokens (t157).
 
 ### Fixed
 

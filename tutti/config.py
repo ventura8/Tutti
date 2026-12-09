@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from . import files, slotcpus
+from . import files, organization, slotcpus
 
 PROJECT_NAME = 'tutti.config.yaml'
 NAMES = (PROJECT_NAME, 'tutti.config.yml', 'tutti.config.json')
@@ -67,7 +67,7 @@ DEFAULTS = {
                   'no_progress': 3, 'max_attempts': 12, 'repos': {},
                   'checkpoint_minutes': 5, 'quiet_hours': [], 'fill_room': True, 'auto_review': True, 'stuck_minutes': 30},
     # depbots: dependency bots' pull requests and vulnerability reports as autopilot tasks (tutti/depbots.py,
-    # docs/SECURITY-INTAKE.md): the bots whose pull requests are dependency updates (authors or branch prefixes; match: a
+    # docs/SECURITY-INTAKE.md): the bots whose pull requests are dependency updates (authors and optional branch prefixes; match: a
     # regex the title or branch must hold), the scanners whose review comments are security findings, how often to read
     'depbots': {'enabled': True, 'every_minutes': 360, 'group_trivial': True,
                 'bots': [{'name': 'dependabot', 'authors': ['dependabot[bot]'], 'branch_prefixes': ['dependabot/']},
@@ -83,6 +83,9 @@ DEFAULTS = {
                'mode': 'auto', 'away_after_hours': 3, 'accounts': None},
     # scouts: helpers that are not workers (Grok Bot's webhook routine): asked questions, they answer on a GitHub issue
     'scouts': {},
+    # linear: two-way sync between Tutti's backlog and Linear issues (tutti/linearsync.py, docs/LINEAR.md).
+    # API key lives in ~/.config/tutti/linear.env as TUTTI_LINEAR_KEY=..., never in this file.
+    'linear': {'enabled': False, 'workspace': '', 'team': '', 'projects': {}, 'state_map': {}},
     # telemetry: crash reports and usage statistics (docs/TELEMETRY.md); recorded locally always, sent only with consent.
     # sentry_dsn: prefer $TUTTI_SENTRY_DSN or ~/.config/tutti/telemetry.env (`tutti telemetry setup`); endpoint: your own
     # collector instead of Sentry; environment: Sentry's environment tag
@@ -446,6 +449,7 @@ def _machine_errors(name, m):
         errs.append(f'machines.{name}.transport is "{m["transport"]}": use one of {", ".join(TRANSPORTS)}')
     if m['transport'] not in ('local', 'household') and not m.get('host'):
         errs.append(f'machines.{name}.host is missing: give its ssh alias, or "local" for this computer')
+    errs += _read_repo_errors(name, m)
     errs += _ssh_word_errors(name, m)
     if m['transport'] == 'wsl' and not m.get('wsl_helper'):
         errs.append(f'machines.{name}.wsl_helper is missing: the path, inside WSL, of the base64 runner (docs/MACHINES.md)')
@@ -465,6 +469,16 @@ def _machine_errors(name, m):
         errs.append(f'machines.{name}.capped is {k!r}: a list of container names a governor caps, e.g. [map-worker]')
     errs += slotcpus.errors(name, m)
     return errs + _heat_errors(name, m.get('heat'))
+
+
+def _read_repo_errors(name, machine):
+    from .deploykeys import REPO
+    repos = machine.get('read_repos', [])
+    if not isinstance(repos, list) or not all(isinstance(repo, str) and REPO.fullmatch(repo) for repo in repos):
+        return [f'machines.{name}.read_repos is invalid: give a list of GitHub owner/name pairs']
+    if repos and machine['transport'] == 'household':
+        return [f'machines.{name}.read_repos needs owner access: configure it on the machine owner’s Tutti']
+    return []
 
 
 def _ssh_word_errors(name, m):
@@ -582,7 +596,7 @@ def validate(cfg):
     errs += [f'machines.{n}.via names "{m["via"]}", which is not under machines: (the client this machine is reached through)'
              for n, m in cfg['machines'].items() if m.get('via') and m['via'] not in cfg['machines']]
     from . import move
-    errs += move.errors(cfg)
+    errs += move.errors(cfg) + organization.errors(cfg)
     fb = (cfg.get('failover') or {}).get('backup') or ''
     if fb not in ('', 'none') and fb not in cfg['machines']:
         errs.append(f'failover.backup names "{fb}", which is not under machines: name one of them, auto (\'\') or none')
@@ -612,8 +626,8 @@ def validate(cfg):
     # they import modules that import this one
     from . import autocompact, chat, depbots, dispatch, energy, owner, presence, scouts, selfimprove, sentry, tiers, tz, users
     errs += dispatch.errors(cfg) + tiers.errors(cfg) + tz.errors(cfg) + presence.errors(cfg)
-    from . import aiassist, decisional, needs, selfheal, welcome
-    errs += selfheal.errors(cfg) + decisional.errors(cfg)
+    from . import aiassist, decisional, linearsync, needs, selfheal, welcome
+    errs += selfheal.errors(cfg) + decisional.errors(cfg) + linearsync.errors(cfg)
     errs += needs.errors(cfg) + welcome.errors(cfg) + aiassist.errors(cfg) + selfimprove.errors(cfg)
     errs += sentry.endpoint_errors((cfg.get('telemetry') or {}).get('endpoint'))
     from . import integrations
@@ -1087,6 +1101,9 @@ def project_priority(cfg, name):
     """projects.<name>.priority (0 is the most important); UNRANKED_PRIORITY for a project without one or not in the config.
     The one helper every scheduler uses: the autopilot's dispatch and fill_room, and idle dispatch."""
     p = ((cfg.get('projects') or {}).get(name) or {}) if name is not None else {}
+    team = organization.teams(cfg).get(organization.team_for(cfg, name), {})
+    if 'priority' in team:
+        return team['priority']
     v = p.get('priority') if isinstance(p, dict) else None
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else UNRANKED_PRIORITY
 

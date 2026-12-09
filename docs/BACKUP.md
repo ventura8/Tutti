@@ -41,3 +41,6 @@ its place, and replaces the config after a copy of it (`config.yaml.before-resto
 
 Encryption, deduplication, Google Drive and OneDrive as destinations, and import and export from the dashboard come
 next (t246).
+
+New archives are created with owner-only permissions on POSIX filesystems. Verification rejects regular files missing
+from the manifest. The checksums detect inconsistencies within an archive. Restore only from a trusted source.

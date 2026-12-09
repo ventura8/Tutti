@@ -313,7 +313,9 @@ class CliTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         cfg = cfg_in(self.d)
-        raw = {'project': cfg['project'], 'machines': {'here': {'host': 'local', 'files': cfg['machines']['here']['files']}}}
+        machine = {'host': 'local', 'files': cfg['machines']['here']['files'], 'min_free_gb': 0,
+                   'locks': [os.path.join(self.d, 'test-slot.lock')]}
+        raw = {'project': cfg['project'], 'machines': {'here': machine}}
         self.path = os.path.join(self.d, 'tutti.config.json')
         with open(self.path, 'w', encoding='utf8') as f:
             json.dump(raw, f)

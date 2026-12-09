@@ -1447,6 +1447,9 @@ def owner_of(collector):
     rt = _auth_runtime(collector)
     if rt is None:
         return None
+    if 'organization' in getattr(rt, 'cfg', {}):
+        from . import organization
+        return organization.owner(rt.cfg)
     admins = [(u.get('created') or 0, sub) for sub, u in rt.users.all().items() if u.get('role') == 'admin']
     return min(admins)[1] if admins else None
 

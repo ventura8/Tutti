@@ -28,6 +28,7 @@ from . import (
     durable,
     github,
     grokpatch,
+    organization,
     pacing,
     planner,
     priority,
@@ -581,14 +582,70 @@ def assignment_wait(cfg, name, t, rooms):
     return why or f'{name}: too little room for a {t["size"]} task'
 
 
-def assign(cfg, queued, rooms, free, out, prefer=None, over='', machines=(), fallback=None, eligible=None, on_pick=None):
+def team_of_repo(cfg, repo):
+    return organization.team_for(cfg, config.project_of_repo(cfg, repo))
+
+
+def daily_team_slots(cfg, tasks, now):
+    slots = {name: team['daily_runs'] for name, team in organization.teams(cfg).items() if 'daily_runs' in team}
+    if not slots:
+        return slots
+    day = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    for task in tasks:
+        team = team_of_repo(cfg, task['repo'])
+        if team in slots:
+            slots[team] -= starts_since(task, day)
+    return slots
+
+
+def starts_since(task, day):
+    attempts = list(task.get('attempts') or [])
+    if task.get('status') == 'running':
+        attempts.append(task)
+    return sum(isinstance(entry.get('started'), (int, float)) and entry['started'] >= day for entry in attempts)
+
+
+def remaining_team_slots(cfg, running_by_repo):
+    slots = {name: team['max_parallel'] for name, team in organization.teams(cfg).items() if 'max_parallel' in team}
+    if slots:
+        for repo, count in running_by_repo.items():
+            team = team_of_repo(cfg, repo)
+            if team in slots:
+                slots[team] -= count
+    return slots
+
+
+def team_capacity(cfg, tasks, running_by_repo, now):
+    slots = remaining_team_slots(cfg, running_by_repo)
+    for team, daily in daily_team_slots(cfg, tasks, now).items():
+        slots[team] = min(slots.get(team, daily), daily)
+    return slots
+
+
+def within_team_budget(cfg, queued, slots, out):
+    """Charge a slot only after assign actually dispatches the yielded task."""
+    if not slots:
+        yield from queued
+        return
+    for task in queued:
+        team = team_of_repo(cfg, task['repo'])
+        if slots.get(team, 1) <= 0:
+            out['waiting'][task['id']] = f'team {team} has used its run budget: wait for a slot or the next UTC day'
+            continue
+        count = len(out['dispatch'])
+        yield task
+        if team in slots and len(out['dispatch']) > count:
+            slots[team] -= 1
+
+
+def assign(cfg, queued, rooms, free, out, prefer=None, over='', machines=(), fallback=None, eligible=None, on_pick=None, team_room=None):
     """Each queued task, in the order given (by priority, then oldest), to the first of its candidate steps that has room for its
     size. `free`: the online runs that may start, or (online, local): a local model's run is not counted in max_parallel, only
     in the machines' slots. `prefer`: {step: the sizes its model tier wants} (tutti/tiers.py): a step whose tier names sizes is
     tried last for a task of another size."""
     prefer, fallback = prefer or {}, dict(fallback or {})
     free, local = free if isinstance(free, tuple) else (free, free)
-    for t in queued:
+    for t in within_team_budget(cfg, queued, team_room, out):
         if free <= 0 and local <= 0:
             break
         steps = sorted(candidates(cfg, t, over, machines), key=tier_last(prefer, t.get('size')))
@@ -1000,7 +1057,7 @@ def scoped_local_choices(cfg, data, rooms, local_slots, machines, now):
     def debit(worker):
         host_room[physical(worker)] -= 1
     assign(cfg, priority.tasks_by_priority(cfg, candidates_, going), local_rooms, (0, local_slots), result,
-           machines=machines, eligible=eligible, on_pick=debit)
+           machines=machines, eligible=eligible, on_pick=debit, team_room=team_capacity(cfg, tasks, going, now))
     by_id = {t['id']: t for t in candidates_}
     out = {}
     for task_id, worker in result['dispatch']:
@@ -1170,7 +1227,7 @@ def plan(cfg, tasks, states, machines, on, now=None, hold=None):
         choice = (scoped or {}).get(task['id'])
         return not choice or choice.get('worker') == worker
     assign(cfg, priority.tasks_by_priority(cfg, queued, going), rooms, free, out, prefer, over, machines or (), fallback,
-           eligible=selected_worker)
+           eligible=selected_worker, team_room=team_capacity(cfg, tasks, going, now))
     out['slow_dispatch'] = [task_id for task_id, step in out['dispatch'] if slow.get(step)]
     out['rooms'] = {n: list(r) for n, r in rooms.items()}
     if out['dispatch']:

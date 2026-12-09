@@ -41,6 +41,7 @@ include docs/HOUSEHOLD.md
 include docs/INSTALL.md
 include docs/INTAKE.md
 include docs/LESSONS.md
+include docs/LINEAR.md
 include docs/MACHINES.md
 include docs/MOVE.md
 include docs/NEEDS.md
@@ -52,6 +53,7 @@ include docs/REPORT.md
 include docs/ROADMAP.md
 include docs/SCOUTS.md
 include docs/SECURITY-AUDIT-2026-11.md
+include docs/SECURITY-AUDIT-2026-12.md
 include docs/SECURITY-INTAKE.md
 include docs/SELFHEAL.md
 include docs/TELEMETRY.md
@@ -103,6 +105,7 @@ include tests/fixtures/sigstore/gh-verify-v0.5.2.json
 include tests/run.py
 include tests/test_a11y_js.py
 include tests/test_absence.py
+include tests/test_accelerators.py
 include tests/test_agentsview.py
 include tests/test_agy_guide_reads.py
 include tests/test_aiassist.py
@@ -143,6 +146,7 @@ include tests/test_delegate_fixrounds.py
 include tests/test_delegate_fresh.py
 include tests/test_delegate_track.py
 include tests/test_depbots.py
+include tests/test_deploykeys.py
 include tests/test_deps.py
 include tests/test_devclass.py
 include tests/test_devicecard.py
@@ -184,6 +188,7 @@ include tests/test_layout_cards.py
 include tests/test_limit.py
 include tests/test_limit_heat_e2e.py
 include tests/test_limits.py
+include tests/test_linearsync.py
 include tests/test_linkheal.py
 include tests/test_local_share.py
 include tests/test_local_vram.py
@@ -197,6 +202,7 @@ include tests/test_netpolicy.py
 include tests/test_openai_api.py
 include tests/test_openai_chat.py
 include tests/test_orchestrator.py
+include tests/test_organization.py
 include tests/test_outside_js.py
 include tests/test_owner.py
 include tests/test_ownerday.py
@@ -281,6 +287,7 @@ include tests/test_worktree.py
 include tests/tmpdirs.py
 include tutti.config.example.yaml
 include tutti/__init__.py
+include tutti/accelerators.py
 include tutti/adbhost.py
 include tutti/adbpair.py
 include tutti/agentsview.py
@@ -330,6 +337,7 @@ include tutti/decisional.py
 include tutti/decisions.py
 include tutti/delegate.py
 include tutti/depbots.py
+include tutti/deploykeys.py
 include tutti/deps.py
 include tutti/devclass.py
 include tutti/devicecard.py
@@ -385,6 +393,8 @@ include tutti/jobprogress.py
 include tutti/keepon.py
 include tutti/lanmedia.py
 include tutti/layout_cards.py
+include tutti/linear.py
+include tutti/linearsync.py
 include tutti/linkheal.py
 include tutti/local.py
 include tutti/mainmachine.py
@@ -399,6 +409,7 @@ include tutti/netpolicy.py
 include tutti/official.py
 include tutti/openai_api.py
 include tutti/openapi.py
+include tutti/organization.py
 include tutti/owner.py
 include tutti/ownerday.py
 include tutti/pacing.py

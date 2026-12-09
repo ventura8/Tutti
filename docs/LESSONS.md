@@ -1,5 +1,8 @@
 # Lessons
 
+- WSL can own the private address a bind-error test assumes is absent. Simulate the operating system's
+  `EADDRNOTAVAIL` at bind time so the test cannot enter the server loop (t174).
+
 - Dispatch supported GitHub CLI verbs before parsing a pull-request number. List filters can contain positional-looking text (t154).
 - Copying a machine list leaves SSH aliases unresolved on a fresh backup. Compare the effective host, user and port on each end (t158).
 - Usage observations can arrive during refresh. Compare their timestamps with the report time after collection.
@@ -781,3 +784,6 @@ CI has no keyboard, so it never saw them. Fix: those tests inject both readings.
 - **Route dated owner edits before reading weekly schedule fields** (2026-12-09). The dashboard sent a one-day change and
   a weekly change with the same `window` key, so removing a dated reserve reset the weekly hours (t171). Fix: a body with
   `date` goes to `owner.change_date` first.
+
+- Dependency intake (t169). Branch names are chosen by contributors. Check the author before applying branch naming rules,
+  and preserve the distinction between an app identity and an ordinary login when normalizing API responses.

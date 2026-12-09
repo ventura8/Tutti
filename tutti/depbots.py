@@ -53,9 +53,9 @@ def errors(cfg):
 
 
 def norm(login):
-    """`app/dependabot`, `dependabot[bot]` and `dependabot` are one bot."""
+    """`app/dependabot` and `dependabot[bot]` refer to the same app. A plain login is a separate identity."""
     login = (login or '').lower()
-    return re.sub(r'\[bot\]$', '', login[4:] if login.startswith('app/') else login)
+    return login[4:] + '[bot]' if login.startswith('app/') else login
 
 
 def slug_of(url):
@@ -76,7 +76,9 @@ def classify_pr(pr, bots):
     who = norm((pr.get('author') or {}).get('login'))
     branch = pr.get('headRefName') or ''
     for b in bots:
-        if who not in {norm(a) for a in b['authors']} and not any(branch.startswith(p) for p in b.get('branch_prefixes') or []):
+        if who not in {norm(a) for a in b['authors']}:
+            continue
+        if b.get('branch_prefixes') and not branch.startswith(tuple(b['branch_prefixes'])):
             continue
         if b.get('match') and not re.search(b['match'], f'{pr.get("title", "")} {branch}', re.I):
             continue

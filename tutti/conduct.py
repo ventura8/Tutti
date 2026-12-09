@@ -1044,6 +1044,9 @@ def owner_chat_sub(cfg):
     from . import auth
     if not auth.enabled(cfg):
         return 'local'
+    if 'organization' in cfg:
+        from . import organization
+        return organization.owner(cfg)
     admins = sorted((u.get('created') or 0, sub) for sub, u in auth.Users(config.state_dir(cfg)).all().items()
                     if u.get('role') == 'admin')
     return admins[0][1] if admins else 'local'

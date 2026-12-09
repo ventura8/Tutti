@@ -477,6 +477,15 @@ class PlanTest(Base):
         plan = autopilot.plan(self.cfg(), [low, high], self.states(), FREE, True)
         self.assertEqual([x[0] for x in plan['dispatch']], ['t1', 't2'])
 
+    def test_team_budget_is_charged_at_dispatch_across_repositories(self):
+        cfg = self.cfg()
+        cfg['autopilot']['repos']['docs'] = dict(cfg['autopilot']['repos']['app'])
+        cfg['projects'] = {repo: {'self_improve': {'autopilot_repo': repo}} for repo in ('app', 'docs')}
+        cfg['organization'] = {'teams': {'studio': {'projects': ['app', 'docs'], 'daily_runs': 1}}}
+        plan = autopilot.plan(cfg, [task('t1'), task('t2', repo='docs')], self.states(), FREE, True, TEST_NOW)
+        self.assertEqual([task_id for task_id, _ in plan['dispatch']], ['t1'])
+        self.assertIn('studio', plan['waiting']['t2'])
+
     def test_behind_accounts_get_tasks_up_to_max_parallel(self):
         p = autopilot.plan(self.cfg(), [task('t1'), task('t2'), task('t3')], self.states(), FREE, True)
         self.assertEqual(p['dispatch'], [('t1', 'agy-gemini'), ('t2', 'agy-gemini')])

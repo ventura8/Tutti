@@ -164,7 +164,7 @@ async function startAuth() {
     }
     document.body.dataset.role = me.role || 'viewer';
     document.body.dataset.user = me.email || me.sub || 'local';
-    $('me').textContent = `${me.email} · ${me.role}`;
+    $('me').textContent = `${me.email || me.sub} · ${me.organization_role || me.role}`;
     $('viewer-label').hidden = me.role !== 'viewer';
     $('me').hidden = false;
     $('signout').hidden = false;
@@ -172,8 +172,8 @@ async function startAuth() {
     $('signout').addEventListener('click', async () => {
         if (await authPost('/api/auth/logout', {}, 'You were not signed out.')) location.replace('/');
     });
-    await startSchedule();
-    if (me.role !== 'admin') return;
+    if (me.organization_role !== 'viewer') await startSchedule();
+    if (me.role !== 'admin' || me.organization_role) return;
     $('users-tab').hidden = false;
     window.addEventListener('hashchange', showUsersView);
     showUsersView();

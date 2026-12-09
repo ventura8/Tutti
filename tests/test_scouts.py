@@ -10,8 +10,9 @@ from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from unittest import mock
 
-from tutti import cli, config, dashboard, pacing, routing, scoutcmd, scouts, state, trial
+from tutti import cli, config, dashboard, pacing, review, routing, scoutcmd, scouts, state, trial
 
 KEY = 'test-key-not-real'
 REPO = 'octo/app'
@@ -409,6 +410,16 @@ class TrialTest(Base):
         self.assertIn('grok-scout', body['task'])
         self.assertNotIn(['issue', 'create'], [c[:2] for c in self.gh.calls])   # the answer goes on the pull request itself
         self.assertEqual([p['key'] for p in trial.load(cfg)['scouts']['grok']['prs']], [f'{REPO}#7'])
+
+    def test_security_review_sends_its_own_prompt_after_a_trial_review(self):
+        cfg = self.cfg()
+        self.review(cfg, 7)
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(review.security_scout(cfg, REPO, 7, self.gh), '')
+        self.assertEqual(len(self.hook.calls), 2)
+        task = self.hook.calls[-1]['body']
+        self.assertEqual(task['reply_to']['issue'], 7)
+        self.assertIn('Focus exclusively on security', task['task'])
 
     def test_a_scout_failure_never_blocks_the_review(self):
         said = []

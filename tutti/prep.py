@@ -260,11 +260,18 @@ def release_script(device, ext='', stale=1800):
             f'else echo "tutti: "{name}" stays in use by $by"; fi')
 
 
+def take_lock(lock):
+    """A shell test that creates `lock` only if it does not exist (bash's noclobber opens it with O_EXCL), true for the
+    one caller that created it. Not `mkdir`: uutils coreutils' mkdir (Ubuntu's default since 25.10) checks then creates,
+    so two requesters both got a device's lease on a WSL machine (2 in 30 runs, 541 in 1000 bare mkdir races)."""
+    return f'( set -C; echo $$ > {lock} ) 2>/dev/null'
+
+
 def lease_script(device, claim, minutes, who):
     """A lease for a requester outside Tutti's runs (`tutti devices claim`): refused while someone else uses the device;
     else the claim file (its end time inside), the prep (the device's own values saved once), the screen woken and kept
     awake for as long as a claim lasts, and the address the requester's adb connects to (`ADDR=<ip:port>`). `claim` is a
-    shell word (remote.home_path); every other value is quoted here. The check and the claim write hold a mkdir lock, so
+    shell word (remote.home_path); every other value is quoted here. The check and the claim write hold an exclusive lock file (take_lock), so
     two requesters cannot both win; one keep-awake loop per device (its pid in `awake.pid` beside the users folder), and
     when the last claim runs out the loop releases the device itself (restore_script), without waiting for a release."""
     from . import adbpair, procs
@@ -281,8 +288,8 @@ def lease_script(device, claim, minutes, who):
     # the end is decided under the lease's lock: a lease written meanwhile is seen, and its device is never restored under it
     # a folder gone (a test's temp home removed) ends the loop: its mkdir could never succeed (161 spinning loops, 2026-11-15);
     # nothing is restored then: the device's saved values lived in that folder too
-    end = (f'if [ -z "$live" ]; then until mkdir {lock} 2>/dev/null; do [ -d {u} ] || break 2; sleep 0.1; done; {live}'
-           f'if [ -z "$live" ]; then rm -f {pid}; {release_script(device)} > /dev/null; rmdir {lock}; break; fi; rmdir {lock}; fi; ')
+    end = (f'if [ -z "$live" ]; then until {take_lock(lock)}; do [ -d {u} ] || break 2; sleep 0.1; done; {live}'
+           f'if [ -z "$live" ]; then rm -f {pid}; {release_script(device)} > /dev/null; rm -f {lock}; break; fi; rm -f {lock}; fi; ')
     # one loop per device: a loop that awake.pid does not name (a second one) ends at its next round
     mine = f'[ "$(cat {pid} 2>/dev/null)" = "$$" ] || break; '
     loop = (f'sleep 1; {not_tv(device)} && k=1 || k=0; while :; do {mine}{live}{end}'
@@ -294,14 +301,14 @@ def lease_script(device, claim, minutes, who):
     tag = q(f'{procs.MARK}=claim:{device["name"]}')   # the reaper's marker (tutti/procs.py)
     awake = (f'if ! kill -0 "$(cat {pid} 2>/dev/null)" 2>/dev/null; then nohup env {tag} bash -c {q(loop)} > /dev/null 2>&1 & '
              f'echo $! > {pid}; nohup env {tag} bash -c {q(watch)} > /dev/null 2>&1 & fi; ') if procs.daemons_allowed() else ''
-    take = (f'find {lock} -maxdepth 0 -mmin +1 -exec rmdir {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
-            f'until mkdir {lock} 2>/dev/null; do n=$((n + 1)); if [ $n -gt 100 ]; then '
+    take = (f'find {lock} -maxdepth 0 -mmin +1 -exec rm -rf {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
+            f'until {take_lock(lock)}; do n=$((n + 1)); if [ $n -gt 100 ]; then '
             f'echo "tutti: "{name}" is being claimed by someone else right now: try again in a minute"; exit 3; fi; sleep 0.1; done; ')
     return (f'mkdir -p {u}; {take}'
             f'{release_script(device)} > /dev/null; '   # left-behind runs and lapsed leases are cleared under the lock
             f'others=$(ls -A {u} | grep -vx "$(basename {claim})" | tr "\\n" " "); '
-            f'if [ -n "$others" ]; then rmdir {lock}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
-            f'echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; rmdir {lock}; '
+            f'if [ -n "$others" ]; then rm -f {lock}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
+            f'echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; rm -f {lock}; '
             f'{prep_script(device) or ":"}; {unlock(device)}; {awake}'
             f'{addr}echo SERIAL={q(str(device["serial"]))}; echo "tutti: "{name}" leased to "{q(str(who))}" for {int(minutes)} min"')
 

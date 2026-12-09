@@ -100,6 +100,9 @@ let TOKEN = '', refresh = async () => {}, showBanner = () => {};
         self.assertEqual(len(items[0]['facts']), waitlist.SHARD_FACTS)
 
     def test_a_shard_and_a_board_task_open_on_the_page(self):   # t237
+        # a machine without node failed here with a bare FileNotFoundError: say what is missing instead
+        self.assertTrue(shutil.which('node'), 'node (Node.js) is not installed on this machine: this page test runs queue.js in it; '
+                                              'install Node.js or run the check where it is (CI has it)')
         with open(os.path.join(dashboard.WEB, 'queue.js'), encoding='utf8') as f:
             src = f.read()
         stub = ('function el(tag, attrs, ...kids) { return { tag, attrs: attrs || {}, kids: kids.flat() }; }\n'

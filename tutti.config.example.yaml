@@ -137,7 +137,7 @@ accounts:
     reader: {format: cursor-api, field: autoPercentUsed, every_minutes: 15}
     match: {command: cursor-agent}
   # Antigravity answers `agy -p /usage --output-format json` with every quota bucket, its remaining share and reset time,
-  # without spending quota: two rolling 5-hour windows (Claude and GPT models; Gemini models), read at every probe.
+  # without spending quota (Tutti asks `agy usage --json` first on agy 1.5.22+, the same answer): two rolling 5-hour windows (Claude and GPT models; Gemini models), read at every probe.
   agy-claude:
     window: 5h
     resets: '2026-01-01T00:00Z'

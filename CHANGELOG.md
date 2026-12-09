@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Usage: an agy `/usage` reader asks `agy usage --json` first (agy 1.5.22 and later answer it directly, with no model
+  turn) and falls back to the configured `agy -p /usage` command on an older agy (t925, t928).
 - Sentry triage drafting no longer crashes its round (t892): a model call that raises for one report counts as one failed
   try (retried next round, up to three), and a malformed request in the scouts' list is skipped.
 - Telemetry: `quiet` exiting 1 (nobody here, or the wait timed out) and `test` exiting 1 (the tested command failed) are

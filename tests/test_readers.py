@@ -474,6 +474,30 @@ class ReadersTest(unittest.TestCase):
         r.read_all()
         self.assertEqual(len(self.calls), 4)
 
+    def test_agy_usage_json_first_then_the_configured_command_on_an_old_agy(self):
+        # agy 1.5.22+ answers `agy usage --json` (same groups, no model turn); an older agy fails it and the configured
+        # `agy -p /usage` reader runs instead, and is then used alone (t925, t928)
+        legacy = ['agy', '-p', '/usage', '--output-format', 'json']
+        account = {'window': '5h', 'reader': {'command': legacy, 'bucket': '3p-5h'}}
+        for has_subcommand in (True, False):
+            with self.subTest(has_subcommand=has_subcommand):
+                self.cfg = cfg_of(self.tmp.name, {'agy-claude': account})
+                calls = []
+
+                def run(cmd, has=has_subcommand):
+                    calls.append(cmd)
+                    if cmd[1] == 'usage':
+                        return (AGY, None) if has else (None, 'agy usage --json exited 1: unknown command')
+                    return AGY, None
+                r = readers.Readers(self.cfg, run=run, clock=lambda: self.t[0])
+                self.assertEqual(r.read_all()['agy-claude']['used'], 90.0)
+                self.t[0] += 11 * 60
+                r.read_all(force=True)
+                want = [['agy', 'usage', '--json']] * 2 if has_subcommand else \
+                    [['agy', 'usage', '--json'], legacy, legacy]
+                self.assertEqual(calls, want)
+        self.assertIsNone(readers.agy_usage_command(['codex', '-p', '/usage']))
+
     def test_cached_observation_is_not_restamped_and_fresh_read_recovers(self):
         account = {'window': '7d', 'resets': '2026-01-12T00:00Z',
                    'reader': {'command': ['agy'], 'bucket': '3p-5h', 'every_minutes': 120}}
@@ -899,7 +923,8 @@ class ReadersTest(unittest.TestCase):
         for _ in range(3):
             r.read_all()
             self.t[0] += float(r.every_minutes(spec)) * 60
-        self.assertEqual(self.calls.count('agy'), 3 * (1 + readers.RETRIES))
+        # plus one: the first round asks `agy usage --json` once before the configured command (agy_usage_command)
+        self.assertEqual(self.calls.count('agy'), 3 * (1 + readers.RETRIES) + 1)
 
     def test_problems_are_named_per_account(self):
         r = self.fake({'agy': (None, 'agy is not on PATH: install it and sign in once'), 'cursor-agent': ({}, None)})

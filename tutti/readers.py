@@ -262,6 +262,15 @@ def sign_in_hint(stderr):
     return '; '.join(dict.fromkeys(found))[:300]
 
 
+def agy_usage_command(command):
+    """`agy usage --json` for a configured `agy -p /usage ...` reader, or None. agy 1.5.22 and later answer the subcommand
+    directly, with the same command.data.groups, and spend no model turn on it (t925, t928); older agy lacks it and the
+    configured command is run instead."""
+    if len(command) >= 3 and os.path.basename(str(command[0])) == 'agy' and '/usage' in command:
+        return [command[0], 'usage', '--json']
+    return None
+
+
 def run_json(command, timeout=READER_TIMEOUT, cwd=None):
     """Runs a reader command and parses its JSON answer. Returns (data, problem); only stdout is read."""
     try:
@@ -342,6 +351,7 @@ class Readers:
         self.claude_checked = None
         self.claude_problems = {}
         self.scanned = {}   # job log -> mtime already scanned
+        self.legacy = set()   # agy readers whose agy has no `usage --json` (before 1.5.22): the configured command only
 
     def every_minutes(self, spec):
         return spec.get('every_minutes') or round(float(self.cfg['dashboard']['probe_seconds']) / 60, 2)
@@ -370,16 +380,27 @@ class Readers:
             except (OSError, ValueError, KeyError, TypeError) as e:
                 data, problem = None, str(e)
         else:
-            data, problem = self.run(list(spec['command']))
+            data, problem = self._run_command(key, list(spec['command']))
             tries = 0
             while problem and tries < RETRIES:   # a reader that failed is asked again at once before the account is given up
                 tries += 1
-                data, problem = self.run(list(spec['command']))
+                data, problem = self._run_command(key, list(spec['command']))
         self.runs += 1
         same = hit is not None and not force and problem is None and data is not None and data == hit[1]
         self.backoff[key] = min(BACKOFF_MAX, self.backoff.get(key, 1) * 2) if same else 1
         self.cache[key] = (self.clock(), data, problem, observed_at.isoformat())
         return data, problem
+
+    def _run_command(self, key, command):
+        """The reader's answer: `agy usage --json` first for an agy /usage reader, the configured command when that agy has no
+        such subcommand (remembered, so an old agy is not asked twice every round)."""
+        modern = agy_usage_command(command)
+        if modern and key not in self.legacy:
+            data, problem = self.run(modern)
+            if problem is None:
+                return data, None
+            self.legacy.add(key)
+        return self.run(command)
 
     @staticmethod
     def note(text):

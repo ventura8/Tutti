@@ -18,6 +18,10 @@
 
 ### Added
 
+- `tutti tui` follows the desktop's accent colour (GNOME, KDE, macOS, Windows; `TUTTI_ACCENT` overrides) for its title
+  and views line, made readable (WCAG AA) on the terminal's background, with GNOME blue as the fallback; a pty-driven test
+  runs the real TUI at 80x24 (t202).
+
 - Slack and Discord also get the Needs attention items that ask for action, each once while it lasts (t954, docs/NEEDS.md).
 - The Tasks tab has a priority picker on every open task: the row moves at once, the backlog saves it through
   `/api/queue` (`action: priority`), and a refused change is put back with the reason (t308).

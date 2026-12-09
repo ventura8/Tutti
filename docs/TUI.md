@@ -31,8 +31,15 @@ The footer of every screen lists its keys; `?` shows them all.
 - Status is an icon and a word (`+ free`, `x offline`, `! needs you`), never colour alone, so it reads without colour
   and for colourblind people. Colour follows the terminal (16, 256 or truecolor) and is off with `NO_COLOR` or a dumb
   terminal.
+- The title and the views line follow the desktop's accent colour (t202, `tutti/accent.py`): GNOME (`gsettings`
+  `accent-color`), KDE (`kdeglobals` `AccentColor`), macOS (`AppleAccentColor`) or Windows (DWM `AccentColor`);
+  `TUTTI_ACCENT=#rrggbb` (or `r,g,b`, or a GNOME name) overrides it, and GNOME blue is the fallback. The colour is
+  lightened or darkened until it reaches WCAG AA 4.5:1 on the terminal's background (`COLORFGBG`, dark when unknown),
+  then mapped to the nearest colour the terminal has. Each lookup times out after 1.5 s, so a slow desktop never delays
+  the screen.
 - `tutti tui --plain [--view tasks --status queued] [--width 100]` prints one view as plain text, with no icons or lines,
   for screen readers and scripts; it is also what runs when the output is not a terminal.
 - It draws at once ("Loading…") and loads in the background, so a slow host never freezes the keys.
 
-Each view is snapshot-tested at 80x24, 40x12 and 132x50 (`tests/test_tui.py`).
+Each view is snapshot-tested at 80x24, 40x12 and 132x50 (`tests/test_tui.py`); `tests/test_accent.py` runs the real
+`tutti tui` in a pseudo-terminal at 80x24 (it draws the Overview and quits on `q`) and tests the accent lookup and contrast.

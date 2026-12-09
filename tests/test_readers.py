@@ -144,10 +144,18 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(codexusage.read(cfg, {'worker': 'codex'}, popen=popen), rates)
 
     def test_codex_usage_reports_a_server_that_closes_early(self):
-        def popen(argv, **kwargs):
-            return subprocess.Popen([sys.executable, '-c', 'pass'], **kwargs)
-        with self.assertRaisesRegex(ValueError, 'closed without a rate limits response'):
-            codexusage.read({}, {}, popen=popen)
+        # both orders of a server that ends early, made certain (t967): it exits before the first request is written (the
+        # write hits a closed pipe), or it reads the request and exits (its output ends)
+        def gone_before_the_write(argv, **kwargs):
+            p = subprocess.Popen([sys.executable, '-c', 'pass'], **kwargs)
+            p.wait()
+            return p
+
+        def reads_then_exits(argv, **kwargs):
+            return subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.readline()'], **kwargs)
+        for popen in (gone_before_the_write, reads_then_exits):
+            with self.subTest(popen.__name__), self.assertRaisesRegex(ValueError, 'closed without a rate limits response'):
+                codexusage.read({}, {}, popen=popen)
 
     def test_codex_reader_does_not_block_or_accumulate_collectors_on_inherited_stdout(self):
         release, closed = threading.Event(), threading.Event()

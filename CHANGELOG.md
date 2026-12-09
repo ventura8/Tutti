@@ -27,6 +27,9 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Fixed
 
+- The Codex usage reader says "closed without a rate limits response" also when the app-server exits before the
+  first request is written, instead of a broken-pipe error (and a second one from closing its input); the test of
+  that case covers both orders, so it no longer fails one run in many (t967).
 - Insights' slowest commands leave out the ones that wait or serve by design (`wait`, `dashboard`, `mcp`, `tunnel`,
   `quiet wait`), so `tutti wait run` lasting as long as its run no longer files a latency task (t883).
 - `tutti run` no longer crashes with FileNotFoundError when its run folder was removed (t257): the exit code file

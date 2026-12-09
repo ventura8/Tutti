@@ -76,8 +76,10 @@ def _write(path, data):
 
 
 def _mtime(path):
+    """The file's identity stamp: a coarse clock can give two quick atomic replaces the same mtime, never the same inode."""
     try:
-        return os.stat(path).st_mtime_ns
+        st = os.stat(path)
+        return st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size
     except OSError:
         return None
 

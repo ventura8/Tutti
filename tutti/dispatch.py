@@ -532,7 +532,12 @@ def finish(st, lease, ok, why, now):
     if not sh or sh.get('lease') != lease['id'] or p.get('commit') != lease.get('commit'):
         return   # a newer commit queued it again: this result is for an older one
     sh.update(status='passed' if ok else 'failed', attempts=sh['attempts'] + (0 if ok else 1), why=why, at=now, lease=None,
-              log=lease.get('log'))
+              log=lease.get('log'), started=lease.get('started'), ended=now, **shard_target(lease))
+
+
+def shard_target(lease):
+    kind, name = lease.get('kind'), lease.get('name')
+    return {'machine': name if kind == 'machine' else None, 'device': name if kind in DEVICE_KINDS else None}
 
 
 def stop_pid(pid):
@@ -1029,6 +1034,35 @@ def run(cfg, lid, popen=subprocess.Popen, after=live_tick, look=calls.look, slee
 # ---- what the dashboard and `tutti dispatch status` show
 
 
+def shard_detail(cfg, project, key, shard, commit, lease=None):
+    """Merge the shard and its active lease for the shared task details."""
+    from . import state
+
+    lease = lease or {}
+    detail = {**shard, **lease, 'id': key, 'kind': 'shard', 'title': f'test shard {key}', 'project': project,
+            'priority': config.project_priority(cfg, project), 'commit': commit}
+    if lease:
+        detail.pop('ended', None)
+        detail.update(shard_target(lease))
+    log = detail.get('log')
+    if (isinstance(log, str) and os.path.dirname(os.path.realpath(log)) == os.path.realpath(folder(cfg))
+            and os.path.isfile(log) and not os.path.islink(log)):
+        detail['tail'] = state.tail(log)
+    return detail
+
+
+def shard_details(cfg, st):
+    """Nonqueued shards are available on the dashboard alongside the autopilot backlog."""
+    from . import taskdetail
+
+    for project, item in st['projects'].items():
+        for key, shard in (item.get('shards') or {}).items():
+            if shard['status'] != 'queued':
+                detail = shard_detail(cfg, project, key, shard, item.get('commit'), st['leases'].get(shard.get('lease')))
+                yield {**{k: detail[k] for k in ('id', 'title', 'project', 'status', 'kind')},
+                       'detail_facts': taskdetail.facts(detail)}
+
+
 def view(cfg, now=None):
     now = now or time.time()
     st = read_state(cfg)
@@ -1043,6 +1077,7 @@ def view(cfg, now=None):
                          'counts': counts, 'failed': failed[:20]})
     projects.sort(key=lambda x: (x['priority'], x['name']))
     return {'enabled': s.get('enabled', True) is not False, 'idle_minutes': s.get('idle_minutes', 5), 'projects': projects,
+            'shards': list(shard_details(cfg, st)),
             'warnings': st['warnings'], 'reroute': st.get('reroute', []), 'leases': list(st['leases'].values()),
             'events': st['events'][:10], 'last': st.get('last'),
             'suites': len(suites(cfg)), 'at': now}

@@ -159,7 +159,28 @@ class DispatchTest(Base):
         self.assertTrue(seen['after'])
         with dispatch.locked(cfg) as st:
             dispatch.recover(cfg, st, NOW + 5, lambda pid: False)
-        self.assertEqual(dispatch.read_state(cfg)['projects']['Radio']['shards']['unit/all']['status'], 'passed')
+        row, = dispatch.shard_details(cfg, dispatch.read_state(cfg))
+        self.assertEqual(row['status'], 'passed')
+        facts = dict(row['detail_facts'])
+        self.assertEqual(facts['Machine'], 'pc')
+        self.assertEqual(facts['Duration (seconds)'], '5')
+        self.assertIn('dispatch: Radio unit/all on machine:pc', facts['Log tail'])
+
+    def test_shard_details_do_not_read_a_non_log_path(self):
+        cfg = self.cfg()
+        folder = dispatch.folder(cfg)
+        details = dispatch.shard_detail(cfg, 'Radio', 'unit/all', {'status': 'passed', 'log': folder}, 'rev')
+        self.assertNotIn('tail', details)
+
+    def test_running_shard_shows_the_current_device_and_log(self):
+        cfg = self.cfg()
+        lease = {'kind': 'android', 'name': 'phone.example', 'started': NOW, 'log': 'current.log'}
+        shard = {'status': 'running', 'machine': 'old.example', 'ended': NOW - 1, 'log': 'previous.log'}
+        details = dispatch.shard_detail(cfg, 'Radio', 'unit/all', shard, 'rev', lease)
+        self.assertEqual(details['device'], 'phone.example')
+        self.assertEqual(details['log'], 'current.log')
+        self.assertIsNone(details['machine'])
+        self.assertNotIn('ended', details)
 
 
 # fake `dumpsys telephony.registry` output: two SIM slots, each with its own mCallState

@@ -50,12 +50,17 @@ def _took(a):
     return f'{round(seconds)} s' if seconds < 120 else f'{round(seconds / 60)} min' if seconds < 7200 else f'{seconds / 3600:.1f} h'
 
 
+def _clean(raw):
+    """The last lines of a log, colour codes removed and credentials replaced over the whole text first (a key block spans
+    lines), blank lines dropped, each line cut."""
+    text = scrub.secrets_only(ANSI.sub('', str(raw or '')))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()][-TAIL_LINES:]
+    return '\n'.join(line[:TAIL_LINE] for line in lines)
+
+
 def _tail(a):
-    """The attempt's log tail (its last lines, colour codes removed, credentials replaced); its reason when it kept none."""
-    raw = a.get('tail') or a.get('why') or ''
-    lines = [ANSI.sub('', line).rstrip() for line in str(raw).splitlines()]
-    lines = [line for line in lines if line.strip()][-TAIL_LINES:]
-    return '\n'.join(scrub.secrets_only(line)[:TAIL_LINE] for line in lines)
+    """The attempt's log tail; its reason when the kept tail is empty once cleaned."""
+    return _clean(a.get('tail')) or _clean(a.get('why'))
 
 
 def attempts(t):

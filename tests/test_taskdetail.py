@@ -54,6 +54,12 @@ class Detail(unittest.TestCase):
         self.assertEqual((got[0]['took'], got[0]['tail']), ('', ''))
         self.assertEqual((got[1]['took'], got[1]['tail']), ('', 'passed'))
         self.assertEqual(taskdetail._took({'at': 7300, 'started': 0}), '2.0 h')
+        blank = taskdetail.attempts({'attempts': [{'ok': False, 'tail': '\x1b[0m\n  \n', 'why': 'no output'}]})[0]
+        self.assertEqual(blank['tail'], 'no output')
+        key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----'
+        leaked = taskdetail.attempts({'attempts': [{'ok': False, 'tail': f'before\n{key}\nafter'}]})[0]['tail']
+        self.assertNotIn('MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', leaked)
+        self.assertIn('after', leaked)
         self.assertEqual(taskdetail._took({'at': 30, 'started': 0}), '30 s')
 
     def test_a_bare_task_shows_only_what_is_set_and_no_unsafe_link(self):

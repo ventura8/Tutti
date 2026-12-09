@@ -2176,6 +2176,22 @@ class PageLogic(unittest.TestCase):
         self.assertEqual(js('mdParse("#### First\\n## Second\\n### Third").map((n) => n.level)'), [3, 3, 4])   # in the order they come
         self.assertEqual(js('mdParse("no heading").map((n) => n.t)'), ['p'])
 
+    def test_pipe_tables_become_real_tables(self):
+        # t305: never raw pipes; a header, an alignment row, body rows padded to the header
+        tree = js('mdParse("Queued:\\n| id | title |\\n|---|:-:|\\n| t1 | **fix** |\\n| t2 |\\n\\nafter")')
+        self.assertEqual([n['t'] for n in tree], ['p', 'table', 'p'])
+        head, body = tree[1]['c']
+        self.assertEqual([c['c'] for c in head['c'][0]['c']], [['id'], ['title']])
+        self.assertEqual(head['c'][0]['c'][1]['align'], 'center')
+        self.assertEqual(body['c'][0]['c'][1]['c'], [{'t': 'strong', 'c': ['fix']}])
+        self.assertEqual(body['c'][1]['c'][1]['c'], [])
+        self.assertEqual(js('mdParse("| a \\\\| b | c |\\n|---|---|")[0].c[0].c[0].c.map((x) => x.c[0])'), ['a | b', 'c'])
+
+    def test_pipes_without_a_separator_row_stay_text(self):
+        self.assertEqual(js('mdParse("a | b\\nc | d").map((n) => n.t)'), ['p'])
+        self.assertEqual(js('mdParse("| a | b |\\n| x | y |").map((n) => n.t)'), ['p'])
+        self.assertEqual(js('mdParse("| a |\\n|---|")[0].c.length'), 1)   # a header alone: no empty tbody
+
     def test_list_preview_is_plain_words_shortened_at_a_word(self):
         self.assertEqual(js('plainPreview("**1 running** - `ship.sh` fix")'), '1 running - ship.sh fix')
         long = js('plainPreview("word ".repeat(40))')

@@ -801,7 +801,7 @@ body[data-view-name='chat'] .foot { display: none; }
 .qdetail ul, .qdetail ol { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .qdetail__attempts li[data-ok='false'] { color: var(--on-surface-2); }
 .qdetail__log { margin: 4px 0 0; padding: 8px; max-height: 16em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-    font: 0.8125rem/1.4 ui-monospace, monospace; background: var(--surface-2, transparent); border-radius: 8px; }
+    font: 0.8125rem/1.4 ui-monospace, monospace; background: var(--surface-2); border-radius: 8px; }
 /* t252: the Agents tab */
 .agents { display: grid; gap: 12px; max-width: 1500px; margin: 0 auto; }
 .agents[hidden] { display: none; }
@@ -935,6 +935,10 @@ body[data-view-name='chat'] .foot { display: none; }
 .md ul, .md ol { padding-left: 1.4em; margin: 0; }
 .md h3, .md h4, .md h5, .md h6 { font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em; }
 .md blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--outline); color: var(--on-surface-2); }
+.md__table { overflow-x: auto; max-width: 100%; }
+.md table { border-collapse: collapse; font-size: 0.95em; }
+.md th, .md td { border: 1px solid var(--outline); padding: 4px 8px; text-align: left; vertical-align: top; }
+.md th { font-weight: 600; background: var(--surface-2); }
 .md a { color: var(--accent-line); }
 .md hr { border: 0; border-top: 1px solid var(--outline-2); }
 .md__code { border-radius: var(--r-m); background: var(--surface-2); border: 1px solid var(--outline-2); overflow: hidden; }

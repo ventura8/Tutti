@@ -60,8 +60,35 @@ const FENCE = /^\s*```\s*([\w+-]*)\s*$/;
 const BLOCK_START = /^(#{1,6}\s|\s*[-*+]\s|\s*\d+[.)]\s|\s*>)/;
 const isBlockStart = (line) => FENCE.test(line) || BLOCK_START.test(line);
 
+// t305: a GitHub-style pipe table (a header row, then a |---|:-:| row) becomes a real table, never raw pipes
+const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const tableRow = (line) => /\|/.test(line) && line.trim() !== '';
+const isTableStart = (lines, i) => i + 1 < lines.length && tableRow(lines[i]) && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-');
+
+function tableCells(line) {
+    let body = line.trim();
+    if (body.startsWith('|')) body = body.slice(1);
+    if (body.endsWith('|') && !body.endsWith('\\|')) body = body.slice(0, -1);
+    return body.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+function mdTable(lines, i) {
+    const head = tableCells(lines[i]);
+    const align = tableCells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''));
+    const cell = (t, text, k) => ({ t, align: align[k] || '', c: mdInline(text || '') });
+    const rows = [];
+    let j = i + 2;
+    while (j < lines.length && tableRow(lines[j]) && !isBlockStart(lines[j])) {
+        const cells = tableCells(lines[j++]);
+        rows.push({ t: 'tr', c: head.map((_, k) => cell('td', cells[k], k)) });   // short rows padded, long ones cut
+    }
+    const thead = { t: 'thead', c: [{ t: 'tr', c: head.map((h, k) => cell('th', h, k)) }] };
+    return [{ t: 'table', c: rows.length ? [thead, { t: 'tbody', c: rows }] : [thead] }, j];
+}
+
 function mdBlock(lines, i) {
     const line = lines[i];
+    if (isTableStart(lines, i)) return mdTable(lines, i);
     const fence = line.match(FENCE);
     if (fence) {
         const body = [];
@@ -82,7 +109,7 @@ function mdBlock(lines, i) {
     }
     const para = [];
     let j = i;
-    while (j < lines.length && lines[j].trim() && !isBlockStart(lines[j])) para.push(lines[j++]);
+    while (j < lines.length && lines[j].trim() && !isBlockStart(lines[j]) && !(j > i && isTableStart(lines, j))) para.push(lines[j++]);
     const kids = [];
     para.forEach((p, k) => { if (k) kids.push({ t: 'br', c: [] }); kids.push(...mdInline(p)); });
     return [{ t: 'p', c: kids }, Math.max(j, i + 1)];
@@ -131,7 +158,8 @@ function mdParse(text) {
     return mdLevels(out);
 }
 
-const MD_TAGS = { p: 'p', strong: 'strong', em: 'em', code: 'code', ul: 'ul', ol: 'ol', li: 'li', blockquote: 'blockquote', hr: 'hr', br: 'br' };
+const MD_TAGS = { p: 'p', strong: 'strong', em: 'em', code: 'code', ul: 'ul', ol: 'ol', li: 'li', blockquote: 'blockquote', hr: 'hr', br: 'br',
+    thead: 'thead', tbody: 'tbody', tr: 'tr', th: 'th', td: 'td' };
 
 function mdNode(n) {
     if (typeof n === 'string') return document.createTextNode(n);
@@ -146,7 +174,15 @@ function mdNode(n) {
             node.target = '_blank'; node.rel = 'noopener noreferrer';
             node.onclick = (e) => { if (openInPanel(n.href)) e.preventDefault(); };
         }
+    } else if (n.t === 'table') {   // a wide table scrolls inside its own box, never the whole message
+        const wrap = el('div', { class: 'md__table' });
+        node = document.createElement('table');
+        for (const kid of n.c) node.append(mdNode(kid));
+        wrap.append(node);
+        return wrap;
     } else node = document.createElement(MD_TAGS[n.t] || 'span');
+    if (n.t === 'th') node.scope = 'col';
+    if (n.align) node.style.textAlign = n.align;
     for (const kid of n.c) node.append(mdNode(kid));
     return node;
 }

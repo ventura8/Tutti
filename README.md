@@ -209,6 +209,7 @@ Nothing personal is built in: hosts, paths and accounts live only in that file. 
 - [docs/DISPATCH.md](docs/DISPATCH.md): Keep busy: pending test shards, the dispatcher, leases, the idle watchdog, priorities.
 - [docs/PRESENCE.md](docs/PRESENCE.md): devices and machines that come and go, recovery after interruptions, and moving waiting work.
 - [docs/LESSONS.md](docs/LESSONS.md): what went wrong, and the rule each failure left behind.
+- [docs/COMPETITORS.md](docs/COMPETITORS.md): what else exists, where Tutti leads and lags, with dated sources.
 - [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/FEEDBACK.md](docs/FEEDBACK.md): what is next; where first users log problems.
 - [MIGRATION.md](MIGRATION.md): moving a folder of hand-rolled scripts over to Tutti.
 - [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md).

@@ -1,6 +1,6 @@
 # Tutti: competitors and alternatives
 
-Researched 2026-11-14. Prices are USD per month, read that day from the vendor's own page unless marked. "Unverified" means the vendor page did not state it, or I did not open a primary source for it. Written to `hcm-wt/` because `Projects/tutti/docs/` does not exist yet.
+Researched 2026-11-14. Prices are USD per month, read that day from the vendor's own page unless marked. "Unverified" means the vendor page did not state it, or I did not open a primary source for it.
 
 **Short answer:** nothing found replaces Tutti as a whole. Three of its parts have no equivalent anywhere (routing tests to your own boxes, pacing a quota toward its reset, translation QA). One part should not be built at all (a worktree and sessions UI: use Orca or Emdash). Two parts should lean on existing pieces (Claude Code's cross-session messaging, `ccusage`).
 

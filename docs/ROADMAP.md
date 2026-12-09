@@ -2,6 +2,8 @@
 
 v0.1.0 is the extraction of one project's working toolkit. The backlog is fed by [FEEDBACK.md](FEEDBACK.md).
 
+What else exists and where Tutti leads or lags: [COMPETITORS.md](COMPETITORS.md).
+
 ## Next (0.2)
 
 - `tutti test`: a full run on a `wsl` machine verified end to end (the probe is verified; the copy and run are ported

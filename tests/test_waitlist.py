@@ -103,13 +103,15 @@ let TOKEN = '', refresh = async () => {}, showBanner = () => {};
         with open(os.path.join(dashboard.WEB, 'queue.js'), encoding='utf8') as f:
             src = f.read()
         stub = ('function el(tag, attrs, ...kids) { return { tag, attrs: attrs || {}, kids: kids.flat() }; }\n'
-                "function text(n) { return typeof n === 'string' ? n : n ? [(n.attrs || {}).text || '', ...(n.kids || []).map(text)].join(' ') : ''; }\n")
+                "function text(n) { return typeof n === 'string' ? n : n ? "
+                "[(n.attrs || {}).text || '', ...(n.kids || []).map(text)].join(' ') : ''; }\n")
         shard = {'kind': 'shard', 'id': 's1', 'title': 'test shard s1', 'size': 'shard', 'to': 'pixel', 'eta': 'soon', 'why': 'idle',
                  'actions': [], 'facts': [['Shard', 's1'], ['Target', 'pixel']]}
         board = {'linked': 1, 'lanes': [{'name': 'Ready', 'items': [{'id': 't9', 'title': 'Board task', 'why': '', 'depends_on': [],
                                                                      'needed_by': [], 'group': []}]}]}
         js = (f'{stub}\n{src}\nconst row = queueItem({json.dumps(shard)}, []); const b = boardNodes({json.dumps(board)});\n'
-              'const find = (n, tag) => !n || typeof n !== "object" ? null : n.tag === tag ? n : (n.kids || []).map((k) => find(k, tag)).find(Boolean);\n'
+              'const find = (n, tag) => !n || typeof n !== "object" ? null : n.tag === tag ? n\n'
+              '    : (n.kids || []).map((k) => find(k, tag)).find(Boolean);\n'
               'console.log(JSON.stringify([find(row, "details") ? text(row) : null, find(b[1], "details") ? text(b[1]) : null]));')
         out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
         self.assertIn('Target pixel', out[0])

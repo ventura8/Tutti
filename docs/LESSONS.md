@@ -189,6 +189,17 @@ the task came from, and the sandbox check looked at the machine the job named, n
 Check a sandbox at the place that runs the command, with the runner it really uses. Data from outside goes into a brief
 marked as data, never as a command, and the process that reads it gets no token it does not need.
 
+## Tests wrote crashes into the real telemetry (t334, t970, 2026-12-09)
+
+**What.** `tests/test_telemetry.py` runs commands with `--config /nonexistent.yaml`; telemetry then fell back to the
+default state folder `~/.local/state/tutti` under the real home, whatever `HOME` the caller passed. Every check run filed a
+fake `backlog add` crash (`ZeroDivisionError` in `boom`) and fake `quiet`/`test`/`wait` failures: thousands on each machine
+that ran the suite, which insights turned into "find and fix why tutti X fails" tasks.
+
+**Fix.** The fallback follows the given environment's `HOME`, and the suite points `HOME` at its temp folder (#4268);
+insights ignore the events recorded before that fix (`telemetry.ignore_before`, #4282). Any default path that expands `~`
+must be sandboxed by `HOME`, not only `XDG_CONFIG_HOME`.
+
 ## The test suite filled /tmp's inodes (2026-11-15)
 
 **What happened.** During the audit `/tmp` (a tmpfs) ran out of inodes: 53,000 leftover `tmp*` folders, about 85 files each,

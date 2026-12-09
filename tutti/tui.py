@@ -7,6 +7,8 @@ Best practice the owner asked for: one layout on every screen (title bar, tabs, 
 keys), discoverable help (`?`), arrow and vim keys, readable at 80x24 and resizing cleanly (lines are cut, never wrapped
 into a mess), status as an icon and a word (never colour alone, so colourblind- and NO_COLOR-safe), and a plain mode for
 screen readers (no box drawing, no icons)."""
+import textwrap
+import unicodedata
 
 VIEWS = ('overview', 'tasks', 'needs', 'hosts', 'agents')
 TITLES = {'overview': 'Overview', 'tasks': 'Tasks', 'needs': 'Needs you', 'hosts': 'Hosts', 'agents': 'Agents'}
@@ -17,12 +19,12 @@ STATUS = {'free': ('+', 'free', 'ok'), 'busy': ('~', 'busy', 'warn'), 'offline':
           'paused': ('=', 'paused', 'idle'), 'ready': ('+', 'ready', 'ok'), 'not ready': ('x', 'not ready', 'bad'),
           'checking': ('?', 'checking', 'idle'), 'running': ('>', 'running', 'ok'), 'queued': ('.', 'queued', 'idle'),
           'needs-person': ('!', 'needs you', 'bad'), 'review': ('*', 'to review', 'warn'), 'done': ('+', 'done', 'ok')}
-KEYS = {'all': [('Tab/1-5', 'view'), ('j/k ↑/↓', 'move'), ('?', 'help'), ('r', 'refresh'), ('q', 'quit')],
-        'tasks': [('h/l ←/→', 'status')]}
+KEYS = {'all': [('?', 'help'), ('Tab/1-5', 'view'), ('j/k ↑/↓', 'move'), ('g/G', 'first/last')],
+        'tasks': [('h/l ←/→', 'status')], 'end': [('r', 'refresh'), ('q', 'quit')]}
 HELP = ['Keys', '', '  Tab, Shift-Tab, 1-5   next view, previous view, a view by number',
-        '  j k, Down Up          move in the list', '  g G, Home End         first, last',
+        '  j k, Down Up          move or scroll help', '  g G, Home End         first, last',
         '  h l, Left Right       (Tasks) previous or next status', '  r                     refresh now',
-        '  ?                     this help (any key closes it)', '  q, Esc                quit', '',
+        '  ?                     open/close help (Esc closes it)', '  q, Esc                quit', '',
         'Views: 1 Overview  2 Tasks  3 Needs you  4 Hosts  5 Agents', '',
         'Plain mode (--plain): no icons or lines, for screen readers. NO_COLOR is honoured.']
 
@@ -30,7 +32,14 @@ HELP = ['Keys', '', '  Tab, Shift-Tab, 1-5   next view, previous view, a view by
 def cut(text, width):
     """One line cut to `width` columns ('…' when cut); never wraps."""
     text = ' '.join(str(text).split())
-    return text if len(text) <= width else (text[:max(0, width - 1)] + '…' if width > 0 else '')
+    used = 0
+    for i, char in enumerate(text):
+        columns = 2 if unicodedata.east_asian_width(char) in ('W', 'F') else 1
+        if used + columns > width:
+            end = i - (used == width)
+            return text[:max(0, end)] + '…' if width > 0 else ''
+        used += columns
+    return text
 
 
 def status(word, plain=False):
@@ -77,70 +86,140 @@ def rows_for(view, state, ui):
     return []
 
 
-def render(view, state, width, height, ui=None, plain=False):
-    """The screen as `height` lines of at most `width` columns: title, tabs, body (scrolled to the cursor), footer."""
-    ui = ui or {}
-    width, height = max(width, 20), max(height, 6)
-    title = cut(f'Tutti {(state or {}).get("version", "")} · {TITLES[view]}', width)
-    tabs = cut('  '.join((f'[{i + 1} {TITLES[v]}]' if v == view else f' {i + 1} {TITLES[v]} ') for i, v in enumerate(VIEWS)), width)
+def visible_body(view, state, width, room, ui, plain):
     if ui.get('help'):
-        body = [cut(line, width) for line in HELP]
-    elif state is None:
-        body = [cut('Loading… (the first look at every host takes a few seconds; q quits)', width)]
-    elif state.get('load_error') and len(state) == 1:
-        body = [cut(f'Could not load: {state["load_error"]}. Tutti tries again in 15 s; r tries now.', width)]
-    else:
-        rows = rows_for(view, state, ui)
-        cur = min(max(ui.get('cursor', 0), 0), max(len(rows) - 1, 0))
-        room = height - 5 if view != 'tasks' else height - 6
-        top = min(max(0, cur - room + 1), max(0, len(rows) - room))
-        body = []
-        if view == 'tasks':
-            tab = TASK_TABS[ui.get('tab', 1) % len(TASK_TABS)]
-            body.append(cut('  '.join(f'<{TASK_TAB_TITLES[t]}>' if t == tab else TASK_TAB_TITLES[t] for t in TASK_TABS), width))
-        for i, (text, word) in enumerate(rows[top:top + room], start=top):
-            mark = '>' if i == cur and not plain else ' '
-            tag = f'{status(word, plain)}  ' if word else ''
-            body.append(cut(f'{mark} {tag}{text}' if not plain else f'{tag}{text}', width))
-    keys = [*KEYS['all'], *KEYS.get(view, [])]
-    footer = cut('  '.join(f'{k} {what}' for k, what in keys), width)
-    if (state or {}).get('load_error') and len(state) > 1:
-        footer = cut(f'Last load failed ({state["load_error"]}): showing the last good data', width)
-    rule = '' if plain else '─' * width
-    lines = [title, tabs, rule, *body]
-    lines = lines[:height - 2] + [''] * max(0, height - 2 - len(lines))
-    return [*lines, rule, footer][:height]
+        lines = help_lines(width)
+        top = min(ui.get('help_top', 0), max(0, len(lines) - room))
+        return lines[top:top + room]
+    if state is None:
+        return ['Loading… (the first look at every host takes a few seconds; q quits)']
+    if state.get('load_error') and len(state) == 1:
+        return [f'Could not load: {state["load_error"]}. Tutti tries again in 15 s; r tries now.']
+    return list_body(view, state, width, room, ui, plain)
+
+
+def help_lines(width):
+    return [part for line in HELP for part in (textwrap.wrap(' '.join(line.split()), max(1, width)) or [''])]
+
+
+def list_body(view, state, width, room, ui, plain):
+    body = []
+    if state.get('load_error') and room > 2:
+        body.append(f'Last load failed ({state["load_error"]}): showing the last good data')
+    if view == 'tasks' and room - len(body) > 1:
+        tab = TASK_TABS[ui.get('tab', 1) % len(TASK_TABS)]
+        tabs = '  '.join(f'<{TASK_TAB_TITLES[t]}>' if t == tab else TASK_TAB_TITLES[t] for t in TASK_TABS)
+        body.append(tabs if len(tabs) <= width and not plain else TASK_TAB_TITLES[tab])
+    return body + list_rows(rows_for(view, state, ui), room - len(body), ui, plain)
+
+
+def list_rows(rows, room, ui, plain):
+    cur = min(max(ui.get('cursor', 0), 0), max(len(rows) - 1, 0))
+    top = min(max(0, cur - room + 1), max(0, len(rows) - room))
+    body = []
+    for i, (text, word) in enumerate(rows[top:top + room], start=top):
+        mark = '> ' if i == cur else '  '
+        tag = f'{status(word, plain)}  ' if word else ''
+        body.append(f'{"" if plain else mark}{tag}{text}')
+    return body
+
+
+def render(view, state, width, height, ui=None, plain=False):
+    """The screen as `height` lines of at most `width` columns."""
+    ui = ui or {}
+    if plain:
+        lines = plain_lines(view, state, width, ui)
+        return (lines + [''] * max(0, height - len(lines)))[:height]
+    title = f'Tutti {(state or {}).get("version", "")} · {TITLES[view]}'
+    header = [title, view_tabs(view, width)] if height >= 5 else [title][:max(0, height - 2)]
+    rule = ['─' * width] if height >= 8 else []
+    footer = footer_for(view, width, ui)
+    room = body_room(height)
+    body = visible_body(view, state, width, room, ui, False)[:room]
+    lines = [*header, *rule, *body, *([''] * (room - len(body))), *rule, footer]
+    return [cut(line, width) for line in lines[:height]]
+
+
+def view_tabs(view, width):
+    tabs = [f'{i} {TITLES[v]}' for i, v in enumerate(VIEWS, 1)]
+    active = VIEWS.index(view)
+    tabs[active] = f'[{tabs[active]}]'
+    if len(' '.join(tabs)) > width:
+        tabs = [tab if i == active else str(i + 1) for i, tab in enumerate(tabs)]
+    return ' '.join(tabs)
+
+
+def plain_lines(view, state, width, ui):
+    """A linear transcript with all rows and no interactive controls."""
+    header = [f'Tutti {TITLES[view]}']
+    if view == 'tasks':
+        header.append(TASK_TAB_TITLES[TASK_TABS[ui.get('tab', 1) % len(TASK_TABS)]])
+    rows = rows_for(view, state, ui)
+    rows = list_rows(rows, len(rows), {}, True)
+    return [part for line in [*header, *rows] for part in textwrap.wrap(' '.join(line.split()), max(1, width))]
+
+
+def body_room(height):
+    chrome = 5 if height >= 8 else 3 if height >= 5 else 1 + (height >= 3)
+    return max(0, height - chrome)
+
+
+def footer_for(view, width, ui):
+    if ui.get('help'):
+        return '?/Esc  j/k ↑/↓  g/G'
+    keys = [*KEYS['all'], *KEYS.get(view, []), *KEYS['end']]
+    full = ' '.join(f'{k} {what}' for k, what in keys)
+    return full if len(full) <= width else '? help ' + ' '.join(k for k, _ in keys[1:])
 
 
 MOVES = {'j': 1, 'down': 1, 'k': -1, 'up': -1}
 JUMPS = {'g': 0, 'home': 0, 'G': 10 ** 6, 'end': 10 ** 6}
+TAB_MOVES = {'tab': 1, 'btab': -1}
+STATUS_MOVES = {'l': 1, 'right': 1, 'h': -1, 'left': -1}
+VIEW_KEYS = dict(zip('12345', VIEWS, strict=True))
 
 
 def key(view, ui, k):
     """(view, ui, quit) after key `k` (a name: 'tab', 'btab', 'up', 'down', 'left', 'right', 'home', 'end', or a character)."""
     ui = dict(ui or {})
     if ui.get('help'):
-        ui['help'] = False
+        help_key(ui, k)
         return view, ui, False
     if k in ('q', 'esc'):
         return view, ui, True
     if k == '?':
         ui['help'] = True
-    elif k in ('tab', 'btab'):
-        view, ui['cursor'] = VIEWS[(VIEWS.index(view) + (1 if k == 'tab' else -1)) % len(VIEWS)], 0
-    elif len(k) == 1 and k in '12345':
-        view, ui['cursor'] = VIEWS[int(k) - 1], 0
-    elif k in MOVES:
-        ui['cursor'] = ui.get('cursor', 0) + MOVES[k]
-    elif k in JUMPS:
-        ui['cursor'] = JUMPS[k]
-    elif view == 'tasks' and k in ('l', 'right', 'h', 'left'):
-        ui['tab'], ui['cursor'] = (ui.get('tab', 1) + (1 if k in ('l', 'right') else -1)) % len(TASK_TABS), 0
-    if 'rows' in ui:   # clamped as it is stored, so G then k moves at once (Grok's review)
-        ui['cursor'] = min(max(0, ui.get('cursor', 0)), max(0, ui['rows'] - 1))
     else:
-        ui['cursor'] = max(0, ui.get('cursor', 0))
+        view = navigate(view, ui, k)
     return view, ui, False
+
+
+def navigate(view, ui, k):
+    status_move = STATUS_MOVES.get(k, 0) if view == 'tasks' else 0
+    if k in TAB_MOVES:
+        view, ui['cursor'] = VIEWS[(VIEWS.index(view) + TAB_MOVES[k]) % len(VIEWS)], 0
+    elif k in VIEW_KEYS:
+        view, ui['cursor'] = VIEW_KEYS[k], 0
+    elif status_move:
+        ui['tab'], ui['cursor'] = (ui.get('tab', 1) + status_move) % len(TASK_TABS), 0
+    else:
+        cur = JUMPS.get(k, ui.get('cursor', 0) + MOVES.get(k, 0))
+        ui['cursor'] = clamp_cursor(cur, ui.get('rows', cur + 1))
+    return view
+
+
+def clamp_cursor(cursor, rows):
+    return min(max(0, cursor), max(0, rows - 1))
+
+
+def help_key(ui, k):
+    if k in MOVES:
+        top = max(0, ui.get('help_top', 0) + MOVES[k])
+        ui['help_top'] = min(top, ui.get('help_max', top))
+    elif k in JUMPS:
+        ui['help_top'] = min(JUMPS[k], ui.get('help_max', JUMPS[k]))
+    else:
+        ui['help'], ui['help_top'] = False, 0
 
 
 def role_of(line):

@@ -42,32 +42,70 @@ def load(cfg, now=None):
     return snap
 
 
-def colours_on(env=None):
+def colour_tier(env=None):
+    """'none', '16', '256', or 'truecolor' from NO_COLOR, COLORTERM and TERM."""
     env = os.environ if env is None else env
-    return 'NO_COLOR' not in env and env.get('TERM', '') not in ('', 'dumb')
+    if 'NO_COLOR' in env or env.get('TERM', '') in ('', 'dumb'):
+        return 'none'
+    if env.get('COLORTERM', '').lower() in ('truecolor', '24bit'):
+        return 'truecolor'
+    return '256' if '256color' in env.get('TERM', '') else '16'
+
+
+def colours_on(env=None):
+    return colour_tier(env) != 'none'
 
 
 ROLES = {'ok': 1, 'warn': 2, 'bad': 3}
+PALETTES = {'truecolor': (0x4DB5D6, 0xE2B04A, 0xD778B4), '256': (74, 179, 175)}
+
+
+def palettes(curses, tier):
+    if tier == 'truecolor' and curses.COLORS >= 2 ** 24:
+        yield PALETTES['truecolor']
+    if tier != '16' and curses.COLORS >= 256:
+        yield PALETTES['256']
+    yield curses.COLOR_CYAN, curses.COLOR_YELLOW, curses.COLOR_MAGENTA
 
 
 def start_colours(curses):
-    if not (colours_on() and curses.has_colors()):
+    tier = colour_tier()
+    if tier == 'none' or not curses.has_colors():
         return False
-    curses.start_color()
-    curses.use_default_colors()
-    for i, c in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED), start=1):
-        curses.init_pair(i, c, -1)
+    try:
+        curses.start_color()
+        curses.use_default_colors()
+    except curses.error:
+        return False
+    return any(init_palette(curses, palette) for palette in palettes(curses, tier))
+
+
+def init_palette(curses, palette):
+    try:
+        for i, color in enumerate(palette, start=1):
+            curses.init_pair(i, color, -1)
+    except (curses.error, OverflowError):
+        return False
     return True
 
 
 def draw(curses, stdscr, view, state, ui, colour):
     h, w = stdscr.getmaxyx()
+    width = max(0, w - 1)
+    if ui.get('help'):
+        ui['help_max'] = max(0, len(tui.help_lines(width)) - tui.body_room(h))
+        ui['help_top'] = min(ui.get('help_top', 0), ui['help_max'])
     stdscr.erase()
-    for y, line in enumerate(tui.render(view, state, w - 1, h, ui)):
-        role = tui.role_of(line) if colour and y > 2 else None
-        attr = curses.color_pair(ROLES[role]) if role in ROLES else 0
-        stdscr.addnstr(y, 0, line, w - 1, attr | (curses.A_BOLD if y == 0 else 0))
+    for y, line in enumerate(tui.render(view, state, width, h, ui)):
+        stdscr.addnstr(y, 0, line, width, line_style(curses, line, y, colour))
     stdscr.refresh()
+
+
+def line_style(curses, line, y, colour):
+    if y == 0:
+        return curses.A_BOLD
+    pair = ROLES.get(tui.role_of(line)) if colour else None
+    return curses.color_pair(pair) if pair else 0
 
 
 class Loader:
@@ -97,7 +135,10 @@ class Loader:
 
 def run(stdscr, cfg, view, load_fn=load):
     import curses
-    curses.curs_set(0)
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
     stdscr.keypad(True)
     stdscr.timeout(500)
     colour = start_colours(curses)
@@ -106,12 +147,13 @@ def run(stdscr, cfg, view, load_fn=load):
         loader.poke()
         state = loader.state if not loader.error or loader.state is None else {**loader.state, 'load_error': loader.error}
         ui['rows'] = len(tui.rows_for(view, state, ui)) if state else 0
+        ui['cursor'] = tui.clamp_cursor(ui.get('cursor', 0), ui['rows'])
         draw(curses, stdscr, view, state, ui, colour)
         c = stdscr.getch()
         if c in (-1, curses.KEY_RESIZE):
             continue   # a resize just draws again at the new size
         k = CURSES_KEYS.get(c, chr(c) if 0 < c < 256 else '')
-        if k == 'r':
+        if k == 'r' and not ui.get('help'):
             loader.poke(force=True)
             continue
         view, ui, done = tui.key(view, ui, k)
@@ -123,10 +165,9 @@ def cmd_tui(cfg, a, out=print, load_fn=load):
     view = a.view or 'overview'
     if a.plain or not sys.stdout.isatty():
         state = load_fn(cfg)
-        for line in tui.render(view, state, a.width or 100, 10 ** 4, {'tab': tui.TASK_TABS.index(a.status) if a.status else 1},
-                               plain=True):
-            if line:
-                out(line)
+        ui = {'tab': tui.TASK_TABS.index(a.status) if a.status else 1}
+        for line in tui.plain_lines(view, state, a.width or 100, ui):
+            out(line)
         return 0
     import curses
     return curses.wrapper(run, cfg, view, load_fn)

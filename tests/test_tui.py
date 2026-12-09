@@ -52,12 +52,60 @@ class Render(unittest.TestCase):
                 self.assertIn('? help', lines[-1])   # the footer always says how to get help
                 self.assertIn(tui.TITLES[view], lines[0])
 
+    def test_view_body_snapshots_at_common_sizes(self):
+        snapshots = {
+            'overview': '> Running 3, stalled 1, free slots 2',
+            'tasks': '> . queued t0 task 0 ' + 'long words ' * 12,
+            'needs': '> ! needs you t99 pick a name: two names fit',
+            'hosts': '> + free nuc fit',
+            'agents': '> + ready codex 268 runs, 2 passed',
+        }
+        for view, first_row in snapshots.items():
+            for width, height in ((40, 12), (80, 24), (132, 50)):
+                with self.subTest(view=view, width=width):
+                    lines = tui.render(view, STATE, width, height)
+                    row = first_row.rstrip()
+                    expected = row[:width - 1] + '…' if len(row) > width else row
+                    self.assertEqual(lines[4 if view == 'tasks' else 3], expected)
+                    self.assertTrue(lines[-1].endswith('q' if width == 40 else 'q quit'))
+
+    def test_short_terminal_keeps_the_selected_row_and_scrollable_help(self):
+        self.assertIn('t30', tui.render('tasks', STATE, 20, 3, {'cursor': 30})[1])
+        screen = mock.Mock()
+        screen.getmaxyx.return_value = (4, 40)
+        ui = {'help': True}
+        tuicmd.draw(mock.Mock(), screen, 'tasks', STATE, ui, False)
+        _, ui, _ = tui.key('tasks', ui, 'end')
+        self.assertEqual(ui['help_top'], ui['help_max'])
+        self.assertIn('NO_COLOR', ' '.join(tui.render('tasks', STATE, 39, 4, ui)))
+        _, ui, _ = tui.key('tasks', ui, 'up')
+        self.assertEqual(ui['help_top'], ui['help_max'] - 1)
+        screen.getmaxyx.return_value = (24, 80)
+        tuicmd.draw(mock.Mock(), screen, 'tasks', STATE, ui, False)
+        self.assertEqual(ui['help_top'], 0)
+
+    def test_narrow_tabs_keep_the_active_view_and_all_view_shortcuts(self):
+        self.assertEqual(tui.render('agents', STATE, 40, 12)[1], '1 2 3 4 [5 Agents]')
+        self.assertEqual(tui.render('needs', STATE, 40, 12)[1], '1 2 [3 Needs you] 4 5')
+
+    def test_wide_characters_leave_room_for_the_ellipsis(self):
+        self.assertEqual(tui.cut('界界x', 4), '界…')
+        self.assertEqual(tui.cut('界界', 4), '界界')
+
     def test_status_is_an_icon_and_a_word(self):
         hosts = '\n'.join(tui.render('hosts', STATE, 80, 24))
         self.assertIn('+ free', hosts)
         self.assertIn('x offline', hosts)
         self.assertEqual(tui.role_of('> + free nuc'), 'ok')
         self.assertIsNone(tui.role_of('plain words'))
+        for icon, label, _role in tui.STATUS.values():
+            self.assertTrue(icon and label)
+
+    def test_plain_mode_is_screen_reader_friendly_for_all_views(self):
+        for view in tui.VIEWS:
+            lines = tui.render(view, STATE, 80, 24, plain=True)
+            self.assertFalse(any('─' in line or line.startswith('>') for line in lines), view)
+            self.assertIn(tui.TITLES[view], lines[0])
 
     def test_the_cursor_scrolls_a_long_list_and_tasks_have_status_tabs(self):
         lines = tui.render('tasks', STATE, 80, 12, {'tab': 1, 'cursor': 30})
@@ -144,7 +192,8 @@ class Review(unittest.TestCase):
         self.assertIn('Could not load: OSError: boom', first)
         later = tui.render('hosts', {**STATE, 'load_error': 'OSError: boom'}, 80, 24)
         self.assertIn('nuc', '\n'.join(later))
-        self.assertIn('Last load failed', later[-1])
+        self.assertIn('Last load failed', '\n'.join(later))
+        self.assertIn('? help', later[-1])
         loader = tuicmd.Loader({}, lambda cfg: (_ for _ in ()).throw(OSError('boom')))
 
         class Now:
@@ -161,6 +210,23 @@ class Review(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
+    def test_palettes_follow_curses_capabilities_and_fall_back(self):
+        c = mock.Mock(COLORS=2 ** 24, COLOR_CYAN=6, COLOR_YELLOW=3, COLOR_MAGENTA=5, error=RuntimeError)
+        with mock.patch.object(tuicmd, 'colour_tier', return_value='truecolor'):
+            self.assertTrue(tuicmd.start_colours(c))
+            c.init_pair.assert_called_with(3, 0xD778B4, -1)
+            c.init_pair.side_effect = [OverflowError, None, None, None]
+            self.assertTrue(tuicmd.start_colours(c))
+            c.init_pair.assert_called_with(3, 175, -1)
+            c.init_pair.side_effect = None
+            c.COLORS = 16
+            self.assertTrue(tuicmd.start_colours(c))
+            c.init_pair.assert_called_with(3, 5, -1)
+        with mock.patch.object(tuicmd, 'colour_tier', return_value='none'):
+            c.init_pair.reset_mock()
+            self.assertFalse(tuicmd.start_colours(c))
+            c.init_pair.assert_not_called()
+
     def test_plain_output_and_no_color(self):
         lines = []
         a = mock.Mock(view='hosts', plain=True, width=60, status=None)
@@ -170,6 +236,21 @@ class Command(unittest.TestCase):
         self.assertFalse(tuicmd.colours_on({'NO_COLOR': '1', 'TERM': 'xterm-256color'}))
         self.assertFalse(tuicmd.colours_on({'TERM': 'dumb'}))
         self.assertTrue(tuicmd.colours_on({'TERM': 'xterm-256color'}))
+        self.assertEqual(tuicmd.colour_tier({'NO_COLOR': '1', 'TERM': 'xterm-256color'}), 'none')
+        self.assertEqual(tuicmd.colour_tier({'TERM': 'dumb'}), 'none')
+        self.assertEqual(tuicmd.colour_tier({'TERM': 'xterm'}), '16')
+        self.assertEqual(tuicmd.colour_tier({'TERM': 'xterm-256color'}), '256')
+        self.assertEqual(tuicmd.colour_tier({'TERM': 'xterm-256color', 'COLORTERM': 'truecolor'}), 'truecolor')
+
+    def test_piped_tasks_keep_full_titles_in_reading_order(self):
+        lines = []
+        a = mock.Mock(view='tasks', plain=False, width=40, status='queued')
+        with mock.patch('tutti.tuicmd.sys.stdout.isatty', return_value=False):
+            self.assertEqual(tuicmd.cmd_tui({}, a, lines.append, load_fn=lambda cfg: STATE), 0)
+        self.assertEqual(lines[:2], ['Tutti Tasks', 'Queued'])
+        self.assertIn('queued t39 task 39 ' + ' '.join(['long words'] * 12), ' '.join(lines))
+        self.assertFalse(any('help' in line or '…' in line for line in lines))
+        self.assertTrue(all(len(line) <= 40 for line in lines))
 
 
 if __name__ == '__main__':

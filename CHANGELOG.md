@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- The terminal UI (t201) keeps key hints visible after a failed refresh, scrolls help on short displays, and selects a
+  colour palette supported by the terminal. Narrow layouts keep all view shortcuts visible, and plain output wraps
+  complete entries in reading order.
+
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last
   read), each reading time is parsed once, the model servers' answers for the cards are reused for 15 s and refreshed
   behind them, a scout's measured cost is worked out only when its files change, and a queued task's steps in the views

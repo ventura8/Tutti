@@ -17,22 +17,24 @@ The footer of every screen lists its keys; `?` shows them all.
 | Key | Does |
 | --- | --- |
 | Tab, Shift-Tab, 1-5 | Next view, previous view, a view by number |
-| j k, Down Up | Move in the list |
+| j k, Down Up | Move in the list or scroll help |
 | g G, Home End | First, last |
 | h l, Left Right | (Tasks) previous or next status |
 | r | Refresh now |
-| ? | Help (any key closes it) |
+| ? | Open or close help |
 | q, Esc | Quit |
 
 ## Readable everywhere
 
-- One layout on every screen: a title, the views, the list, a footer with the keys. Lines are cut with `…`, never wrapped,
-  so it reads at 80x24 and redraws cleanly when the terminal is resized.
+- Each screen has a title, view tabs, a list and a key footer. At narrow widths the footer switches to compact key hints.
+  The view tabs keep all five number shortcuts and name the current view. Lists keep the selected row visible, and help
+  wraps and scrolls. A failed refresh shows a message above the last good
+  data when there is room. Press Esc to close help.
 - Status is an icon and a word (`+ free`, `x offline`, `! needs you`), never colour alone, so it reads without colour
-  and for colourblind people. Colour follows the terminal (16, 256 or truecolor) and is off with `NO_COLOR` or a dumb
-  terminal.
-- `tutti tui --plain [--view tasks --status queued] [--width 100]` prints one view as plain text, with no icons or lines,
-  for screen readers and scripts; it is also what runs when the output is not a terminal.
+  and for colourblind people. Tutti uses RGB when the terminal and curses support it, with indexed and basic palettes as
+  fallbacks. Setting `NO_COLOR` or using a dumb terminal turns off colour.
+- `tutti tui --plain [--view tasks --status queued] [--width 100]` prints one view in reading order for screen readers and
+  scripts. It wraps long entries and omits interactive controls and status icons. Piped output uses the same format.
 - It draws at once ("Loading…") and loads in the background, so a slow host never freezes the keys.
 
 Each view is snapshot-tested at 80x24, 40x12 and 132x50 (`tests/test_tui.py`).

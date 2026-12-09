@@ -1103,6 +1103,20 @@ class FailureTest(Base):
         self.assertIn('the worker changed nothing', autopilot.signature({**r, 'changed': []}, {})[1])
         self.assertIn('without a report', autopilot.signature(None, {})[1])
 
+    def test_a_run_refused_for_its_start_folder_says_so_and_is_environment(self):
+        """t965 (t871, t875): ship's refusal is named instead of "ended without a report", and not counted as an attempt."""
+        tail = ('worker output\nrun 1-2: agy exit 1\ntutti: /home/u/Projects/tutti is not inside a git work tree: cd into the '
+                'worktree you want to ship (nothing was changed)\n')
+        why = autopilot.signature(None, {}, tail)[1]
+        self.assertTrue(why.startswith(autopilot.NOT_WORK_TREE), why)
+        self.assertTrue(autopilot.env_failure(why))
+        self.assertEqual(autopilot.reason_code(why), 'not_work_tree')
+        # a task whose own title talks about work trees is not read as one
+        self.assertIn('without a report', autopilot.signature(None, {}, 'fix why runs are not a git work tree\n')[1])
+        for words, code in (('the worker hit its usage limit', 'usage_limit'), ('the run ended without a report', 'no_report'),
+                            ('check `pytest` failed: x', 'check_failed'), ('something new', 'other'), (None, 'other')):
+            self.assertEqual(autopilot.reason_code(words), code)
+
     def test_check_logs_are_read_only_from_the_run_folder(self):
         cfg = self.cfg()
         folder = os.path.join(delegate.runs_dir(cfg), '1-1')
@@ -1478,7 +1492,26 @@ class SurfaceTest(Base):
             raise OSError('no such program')
         _, events = autopilot.tick(cfg, {'agy-gemini': account('agy-gemini')}, [], spawn=broken)
         self.assertIn('could not be started', events[0])
-        self.assertEqual(backlog.load(cfg)['tasks'][0]['status'], 'queued')
+        saved = backlog.load(cfg)['tasks'][0]
+        self.assertEqual(saved['status'], 'queued')
+        self.assertTrue(saved['recovery_note'].startswith('not started on agy-gemini: '))
+
+    def test_a_start_folder_that_is_not_a_work_tree_is_named_and_counted(self):
+        """t965: a repo path with no git work tree stops the start at once with its reason on the task and in telemetry."""
+        cfg = self.cfg(ladder=['agy-gemini'], accounts=['agy-gemini'])
+        cfg['machines'] = {}
+        cfg['_path'] = os.path.join(self.tmp.name, 'x.yaml')
+        with backlog.locked(cfg) as data:
+            backlog.add(data, backlog.new_task('app', 'x', [], 'true'))
+        missing = config.RepoMissing('/x/app is not a git work tree on this machine: clone the repository there')
+        with mock.patch.object(autopilot, 'repo_path', side_effect=missing), \
+                mock.patch.object(autopilot.telemetry, 'record') as rec:
+            _, events = autopilot.tick(cfg, {'agy-gemini': account('agy-gemini')}, [], spawn=mock.Mock())
+        self.assertIn('not_work_tree', events[0])
+        saved = backlog.load(cfg)['tasks'][0]
+        self.assertEqual(saved['status'], 'queued')
+        self.assertIn('is not a git work tree', saved['recovery_note'])
+        rec.assert_any_call('feature', 'autopilot.not_started', reason='not_work_tree', source=saved.get('source'))
 
     def test_launch_intent_is_durable_before_child_start_and_survives_crash(self):
         cfg = self.cfg(ladder=['agy-gemini'], accounts=['agy-gemini'])

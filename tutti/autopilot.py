@@ -1284,7 +1284,21 @@ WORKER_SIDE = ('the worker hit its usage limit', 'the worker ran out of time', '
 QUOTA_SIDE = ('the worker hit its usage limit',)
 # the worker/account/CLI, not the task: class environment; not counted toward max_attempts; never parks as no_progress
 # (t260: 167 usage-limit attempts overnight parked 149 tasks). A no-report after a limit is read as a usage limit below.
-ENV_SIDE = (*QUOTA_SIDE, 'the worker\'s CLI refused a command', 'the run ended without a report')
+# the run's start folder was not a git work tree (a moved or half-cloned checkout): nothing ran, so it is the host's problem,
+# named as such instead of "ended without a report" (t965, folds t871/t875)
+NOT_WORK_TREE = 'the start folder is not a git work tree'
+NOT_WORK_TREE_RX = re.compile(r'is not inside a git work tree: cd into|is not a git work tree on this machine')   # Tutti's own words
+ENV_SIDE = (*QUOTA_SIDE, 'the worker\'s CLI refused a command', 'the run ended without a report', NOT_WORK_TREE)
+# a short, stable reason code for logs and telemetry: never the task's text
+REASONS = (('the worker hit its usage limit', 'usage_limit'), (NOT_WORK_TREE, 'not_work_tree'),
+           ('the run ended without a report', 'no_report'), ('the worker\'s CLI refused a command', 'cli_refused'),
+           ('the worker ran out of time', 'timeout'), ('the worker exited', 'worker_exited'),
+           ('the worker changed nothing', 'changed_nothing'), ('check `', 'check_failed'))
+
+
+def reason_code(why):
+    """The reason code of a failure's words (`usage_limit`, `not_work_tree`, `no_report`...), or `other`."""
+    return next((code for words, code in REASONS if str(why or '').startswith(words)), 'other')
 RUN_END = re.compile(r'^run \S+: \S+ exit -?\d+')   # Tutti's summary after the worker's own output (the task's text is in it)
 REPEAT = 2   # the same failure this many times in a row: on one step, that step is dropped; across steps, the task is parked
 
@@ -1314,7 +1328,9 @@ def signature(report, tails, run_tail=''):
     """(a short hash, the words) of how an attempt failed: the same failure gives the same signature every time."""
     if report is None:
         # a limit that killed the process before a report still shows in the log (t260: "ended without a report" after a limit)
+        where = next((ln.strip() for ln in (run_tail or '').splitlines() if NOT_WORK_TREE_RX.search(ln)), '')
         words = ('the worker hit its usage limit' if WORKER_LIMIT.search(worker_output(run_tail))
+                 else f'{NOT_WORK_TREE}: {where[:160]}' if where
                  else 'the run ended without a report')
     elif report.get('denied'):   # a refused tool is the worker's problem, whatever its exit code
         words = 'the worker\'s CLI refused a command: ' + re.sub(r'\d+', '#', report['denied'][0][:120])
@@ -2137,6 +2153,7 @@ def record_attempt(cfg, t, a, now):
     """One autopilot attempt for telemetry: the step's worker kind, the outcome, how long; never the task or its failure."""
     step = step_of(cfg, a['step']) if a.get('step') in ladder(cfg) else {}
     telemetry.record('feature', 'autopilot.attempt', outcome='passed' if a['ok'] else 'failed', attempt=len(t['attempts']),
+                     reason=None if a['ok'] else reason_code(a.get('why')),
                      worker_kind=telemetry.tool_of(a.get('worker')), account=telemetry.tool_of(step.get('account')),
                      step_kind=step.get('kind'), source=t.get('source'), size=t.get('size'),
                      minutes=round((now - float(a.get('started') or now)) / 60, 2))
@@ -2219,9 +2236,12 @@ def _start_reserved(cfg, data, task, step, now, spawn, states):
     except LaunchNotStarted as e:
         task['status'] = 'queued'
         task.pop('launch_pending', None)
-        task.pop('recovery_note', None)
+        code = 'not_work_tree' if isinstance(e.__cause__, config.RepoMissing) else 'spawn_failed'
+        # said on the task (the dashboard shows recovery_note) and counted, instead of a silent retry (t965)
+        task['recovery_note'] = f'not started on {step}: {e}'
+        telemetry.record('feature', 'autopilot.not_started', reason=code, source=task.get('source'))
         backlog.save(cfg, data)
-        return None, f'{task_id} could not be started on {step} ({e}): it stays queued'
+        return None, f'{task_id} could not be started on {step} ({code}: {e}): it stays queued'
     except OSError as e:
         if task.get('launch_pending'):
             task['recovery_note'] = f'launch outcome is unverified ({e}): waiting for its report before retrying'

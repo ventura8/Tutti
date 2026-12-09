@@ -1701,11 +1701,8 @@ the autopilot's queue of bounded tasks: add <repo> "<title>", list, rm <id>, see
 
 ```text
 usage: tutti backlog [-h] [--who WHO] [--scope PATH] [--check CHECK] [--size {S,M,L}] [--source SOURCE] [--note NOTE]
-                     [--all] [--json] [--on ON] [--with TOGETHER] [--merged-into MERGED_INTO] [--force]
+                     [--all] [--json] [--dry-run] [--on ON] [--with TOGETHER] [--merged-into MERGED_INTO] [--force]
                      [--reason REASON]
-                     {add,list,rm,seed,retry,done,accept,claim,release,note,priority,deps,link,board,show} [repo]
-                     [title]
-                     [--all] [--json] [--dry-run] [--on ON] [--with TOGETHER] [--merged-into MERGED_INTO]
                      {add,list,rm,seed,retry,done,accept,claim,release,note,priority,deps,link,board,show,dedupe}
                      [repo] [title]
 ```

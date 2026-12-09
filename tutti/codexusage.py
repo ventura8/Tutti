@@ -41,11 +41,23 @@ def command(cfg, account):
     return [command[0], 'app-server', '--listen', 'stdio://']
 
 
+CLOSED = 'Codex app-server closed without a rate limits response'
+
+
+def send(process, text):
+    """Write a request. A server that already exited closes the pipe: the same answer as an early end of its output, whichever
+    of the two the reader sees first (t967)."""
+    try:
+        process.stdin.write(text)
+        process.stdin.flush()
+    except BrokenPipeError as e:
+        raise ValueError(CLOSED) from e
+
+
 def exchange(process, lines, executable):
     """Initialize before requesting limits, while allowing notifications between responses."""
     requests = REQUEST.splitlines()
-    process.stdin.write(requests[0] + '\n')
-    process.stdin.flush()
+    send(process, requests[0] + '\n')
     deadline, initialized = time.monotonic() + TIMEOUT, False
     while True:
         remaining = deadline - time.monotonic()
@@ -56,7 +68,7 @@ def exchange(process, lines, executable):
         except queue.Empty as e:
             raise ValueError(f'{executable} app-server did not return usage within {TIMEOUT} seconds') from e
         if line is None:
-            raise ValueError('Codex app-server closed without a rate limits response')
+            raise ValueError(CLOSED)
         try:
             message = json.loads(line)
         except ValueError:
@@ -67,8 +79,7 @@ def exchange(process, lines, executable):
             if message.get('error'):
                 raise ValueError('Codex app-server initialization failed: check the Codex installation')
             initialized = True
-            process.stdin.write('\n'.join(requests[1:]) + '\n')
-            process.stdin.flush()
+            send(process, '\n'.join(requests[1:]) + '\n')
         elif message.get('id') == 2:
             return response(line)
 
@@ -106,6 +117,8 @@ def finish_reader(process, reaped, cleanup_done, collector):
     finally:
         try:
             process.stdin.close()
+        except BrokenPipeError:
+            pass   # an unsent request is left in the buffer of a pipe whose reader exited: nothing to deliver
         finally:
             cleanup_done.set()
             collector.join(timeout=0.1)

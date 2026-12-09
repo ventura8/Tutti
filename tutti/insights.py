@@ -103,7 +103,8 @@ def lines(s):
     block('Slowest (median, p90)', s['slowest'], lambda r: f'{r["name"]}: {r["median_s"]} s, {r["p90_s"]} s over {r["runs"]} run(s)')
     block('Most failing', s['most_failing'], lambda r: f'{r["name"]}: {r["failed"]} of {r["runs"]}')
     block('Wasted quota (failed runs)', s['wasted'], lambda r: f'{r["who"]}: {r["runs"]} run(s), {r["minutes"]} min')
-    block('Stall causes', s['stalls'], lambda r: f'{r["cause"]}: {r["count"]}')
+    block('Stalled waits by kind (the watched job went quiet; the wait itself worked)', s['stalls'],
+          lambda r: f'wait {r["cause"]}: {r["count"]}')
     block('Parked tasks', s['parked'], lambda r: f'{r["cause"]}: {r["count"]}')
     out.append(f'Escalations up the ladder: {s["escalations"]}')
     block('Crashes', s['crashes'], lambda r: f'{r["where"]}: {r["count"]}')

@@ -69,7 +69,7 @@ function renderInsights(t) {
         insightRows('Slowest (median)', i.slowest, (r) => `${r.name}: ${r.median_s} s (p90 ${r.p90_s} s)`),
         insightRows('Most failing', i.most_failing, (r) => `${r.name}: ${r.failed} of ${r.runs}`),
         insightRows('Wasted quota', i.wasted, (r) => `${r.who}: ${r.runs} failed runs, ${r.minutes} min`),
-        insightRows('Stall causes', i.stalls, (r) => `${r.cause}: ${r.count}`),
+        insightRows('Stalled waits by kind', i.stalls, (r) => `wait ${r.cause}: ${r.count}`),
         insightRows('Crashes', i.crashes, (r) => `${r.where}: ${r.count}`));
 }
 

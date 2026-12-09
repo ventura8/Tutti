@@ -499,6 +499,26 @@ def candidates(cfg, t, over='', machines=()):
     return [want, *[n for n in out if n != want]] if want in out else out
 
 
+VIEW_TTL = 30.0   # seconds the dashboard's views reuse a task's steps (t958)
+_VIEW_STEPS = {}
+
+
+def view_candidates(cfg, t, clock=time.monotonic):
+    """candidates() for the dashboard's views (the Queued list, the autopilot card): the same task, unchanged, gets the same
+    answer for VIEW_TTL s, so a round with hundreds of queued tasks does not work every ladder out twice. A pick (tick,
+    dispatch) always asks candidates() itself."""
+    key = (id(cfg), t.get('id'), json.dumps([t.get('attempts'), t.get('prefer'), t.get('pin'), t.get('size'), t.get('scope'),
+                                             t.get('title'), t.get('repo')], sort_keys=True, default=str))
+    hit = _VIEW_STEPS.get(key)
+    if hit and clock() - hit[0] < VIEW_TTL:
+        return list(hit[1])
+    if len(_VIEW_STEPS) > 4096:
+        _VIEW_STEPS.clear()
+    steps = candidates(cfg, t)
+    _VIEW_STEPS[key] = (clock(), steps)
+    return list(steps)
+
+
 def _candidates(cfg, t, over='', machines=()):
     """The steps a task may go to now, in the order tried. A fresh task: the trigger accounts (autopilot.accounts) and the
     household's local models that fit it (tutti/fleet.py), the local ones first while `over` (the online accounts are ahead of
@@ -2494,7 +2514,7 @@ def task_view(cfg, t, now, eta_history=None):
     v['history'] = [{'step': a['step'], 'ok': a['ok'], 'why': a['why'][:200], 'signature': a['signature'], 'run': a['run']}
                     for a in t['attempts']]
     if eta_history is not None and t['status'] in ('running', 'queued'):
-        steps = candidates(cfg, t) if t['status'] == 'queued' and t['repo'] in settings(cfg)['repos'] else []
+        steps = view_candidates(cfg, t) if t['status'] == 'queued' and t['repo'] in settings(cfg)['repos'] else []
         step = t.get('step') if t['status'] == 'running' else (t.get('prefer') or (steps[0] if steps else ''))
         v['eta'] = tasketa.estimate(t, step, eta_history, now)
     if t['status'] == 'running':

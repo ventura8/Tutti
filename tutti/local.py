@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -41,6 +42,39 @@ def ollama_get(host, path, timeout=3):
             return json.loads(r.read())
     except (OSError, ValueError):
         return None
+
+
+OLLAMA_TTL = 15.0   # seconds a dashboard view reuses one model server's answer (t958)
+_ANSWERS = {}   # (host, path): (monotonic time, answer)
+_ASKING = set()
+_ANSWERS_LOCK = threading.Lock()
+
+
+def ollama_cached(host, path, timeout=1, clock=time.monotonic, get=None):
+    """ollama_get for the dashboard's views (t958): a fresh answer is reused for OLLAMA_TTL s; an older one is returned at
+    once while one thread asks the server again, so no request waits on a model server that is slow or down. Only the very
+    first ask for a server waits (at most `timeout`)."""
+    get = get or ollama_get
+    key = (host, path)
+    with _ANSWERS_LOCK:
+        hit = _ANSWERS.get(key)
+        if hit and clock() - hit[0] < OLLAMA_TTL:
+            return hit[1]
+        if hit and key in _ASKING:
+            return hit[1]
+        if hit:
+            _ASKING.add(key)
+
+    def ask():
+        answer = get(host, path, timeout=timeout)
+        with _ANSWERS_LOCK:
+            _ANSWERS[key] = (clock(), answer)
+            _ASKING.discard(key)
+        return answer
+    if not hit:
+        return ask()
+    threading.Thread(target=ask, name='tutti-ollama', daemon=True).start()
+    return hit[1]
 
 
 def post(host, payload, timeout, path='/api/generate'):

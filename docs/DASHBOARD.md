@@ -115,7 +115,9 @@ same 5 s, `/api/state` twice (before and past its cache) (`tests/e2e/test_ui.py`
 `/api/state` never makes a request wait for the household's files (t956): assembling it reads every log and record (4 to
 8 s on a real household), so the probe round's assembly answers the first page, a stale answer (over 1 s old) is served at
 once while one background thread assembles the next, and only an admin's change (any POST that succeeds) makes the next
-request assemble it fresh. A request takes milliseconds; the data is at most one assembly old.
+request assemble it fresh. A request takes milliseconds; the data is at most one assembly old. The assembly itself is
+kept cheap (t958): the usage log is read incrementally, the model servers' answers are reused for 15 s and refreshed in
+the background, a scout's measured cost and a queued task's steps are reused while their inputs are unchanged.
 
 ## Tasks
 

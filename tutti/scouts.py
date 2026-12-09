@@ -83,8 +83,29 @@ def settings(cfg, name):
     return out
 
 
+_MEASURED = {}   # (name, account, fallback, the log's and the requests file's stat): the answer (t958)
+
+
+def _stamp(path):
+    try:
+        st = os.stat(path)
+        return st.st_ino, st.st_size, st.st_mtime_ns
+    except OSError:
+        return None
+
+
 def measured(cfg, name, account, log, fallback):
-    """What one run of the scout costs of its account, from the real readings around its runs (tutti/grokweek.py)."""
+    """What one run of the scout costs of its account, from the real readings around its runs (tutti/grokweek.py). Worked
+    out again only when the usage log or the scout questions changed (t958): the dashboard asks for it every round."""
+    key = (name, account, fallback, log, _stamp(log), path_of(cfg), _stamp(path_of(cfg)))
+    if key not in _MEASURED:
+        if len(_MEASURED) > 64:
+            _MEASURED.clear()
+        _MEASURED[key] = _measure(cfg, name, account, log, fallback)
+    return dict(_MEASURED[key])
+
+
+def _measure(cfg, name, account, log, fallback):
     from . import grokweek
     try:
         entries = pacing.read_log(log)

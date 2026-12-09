@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 export TUTTI_TELEMETRY=off   # the smoke runs below are not usage: record nothing
 export TUTTI_OFFLINE=1      # nothing here asks GitHub (the releases-stuck check, tutti/stuck.py)
 export TUTTI_NO_DAEMONS=1   # no real keep-awake loop, tunnel or sleep inhibitor outlives a check (tutti/procs.py)
-# the dev tools (Playwright, axe, shellcheck) from requirements-dev.txt: when this python3 lacks them (a machine's system Python, a
+# the dev tools (Playwright, axe, shellcheck, ruff) from requirements-dev.txt: when this python3 lacks them (a machine's system Python, a
 # work-queue job), a venv of their own in the cache, installed with hashes and reused (t75/t76/t89, 2026-11-16)
-if ! python3 -c 'import playwright, axe_playwright_python' 2> /dev/null || ! command -v shellcheck > /dev/null; then
+# ruff too (t958): a machine without it skipped the lint CI runs, so a local pass could still fail on CI
+if ! python3 -c 'import playwright, axe_playwright_python' 2> /dev/null || ! command -v shellcheck > /dev/null || \
+	! command -v ruff > /dev/null; then
 	venv="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/tutti/check-venv"
 	if ! [ -x "$venv/bin/python3" ] || ! "$venv/bin/python3" -m pip --version > /dev/null 2>&1; then
 		rm -rf "$venv"
@@ -17,7 +19,7 @@ if ! python3 -c 'import playwright, axe_playwright_python' 2> /dev/null || ! com
 	want="$(sha256sum requirements-dev.txt | cut -d' ' -f1)"
 	if [ "$(cat "$stamp" 2> /dev/null)" != "$want" ] || \
 		! "$venv/bin/python3" -c 'import playwright, axe_playwright_python' 2> /dev/null || \
-		! [ -x "$venv/bin/shellcheck" ]; then
+		! [ -x "$venv/bin/shellcheck" ] || ! [ -x "$venv/bin/ruff" ]; then
 		"$venv/bin/python3" -m pip install -q --require-hashes -r requirements-dev.txt
 		echo "$want" > "$stamp"
 	fi

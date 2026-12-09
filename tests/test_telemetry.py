@@ -554,6 +554,11 @@ class Report(unittest.TestCase):
         self.assertEqual(s['wasted'][0], {'who': 'agy', 'runs': 1, 'minutes': 12.0})
         self.assertEqual((s['stalls'][0]['cause'], s['parked'][0]['cause'], s['escalations']), ('run', 'no_progress', 1))
         self.assertEqual(s['crashes'][0]['where'], 'KeyError in main')
+        # t863: 'grep' is the kind of wait whose job went quiet, not a cause; the report must not read as one
+        text = '\n'.join(insights.lines(s))
+        self.assertIn('Stalled waits by kind (the watched job went quiet; the wait itself worked):', text)
+        self.assertIn('wait run: 1', text)
+        self.assertNotIn('Stall causes', text)
         self.assertEqual(s['crashes'][1]['where'], 'FileNotFoundError in _execute_child (from tutti.local:run)')
         self.assertEqual(s['dashboard'][0]['name'], 'usage refresh')
         self.assertIn('Most failing:', insights.lines(s))

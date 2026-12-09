@@ -143,5 +143,81 @@ class ViewSteps(unittest.TestCase):
         self.assertEqual(len(calls), 3)
 
 
+class Round2(unittest.TestCase):
+    """t960: the warm round under 0.4 s: ended jobs, the Insights summary, the backlog and the scout questions reused."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_an_ended_job_is_read_again_only_when_its_files_change(self):
+        from tutti import state
+        log = os.path.join(self.tmp.name, '1796000000-42.log')
+        with open(log, 'w', encoding='utf8') as f:
+            f.write('working\n')
+        with open(log + '.rc', 'w', encoding='utf8') as f:
+            f.write('0')
+        first = state.log_job(log, 'run', 1796000100.0, 600, lambda pid: False)
+        seen = []
+        real = state._log_job
+        state._log_job = lambda *a: seen.append(a) or real(*a)
+        self.addCleanup(setattr, state, '_log_job', real)
+        later = state.log_job(log, 'run', 1796000200.0, 600, lambda pid: False)
+        self.assertEqual((seen, later['status'], later['tail']), ([], first['status'], first['tail']))
+        self.assertEqual(later['idle_seconds'] - first['idle_seconds'], 100)   # the clock still moves its idle time
+        later['tail'] = []   # the caller's copy
+        self.assertEqual(state.log_job(log, 'run', 1796000200.0, 600, lambda pid: False)['tail'], first['tail'])
+        with open(log, 'a', encoding='utf8') as f:
+            f.write('more\n')
+        os.utime(log, (1796000300, 1796000300))
+        self.assertIn('more', ' '.join(state.log_job(log, 'run', 1796000400.0, 600, lambda pid: False)['tail']))
+        self.assertEqual(len(seen), 1)
+
+    def test_insights_are_reused_for_a_minute_then_worked_out_behind_the_page(self):
+        from tutti import dashtelemetry
+        t, calls, gate = [0.0], [], threading.Event()
+
+        def summary(events, days):
+            calls.append(1)
+            if len(calls) > 1:
+                gate.wait(10)
+            return {'n': len(calls)}
+        real = dashtelemetry.insights.summary
+        dashtelemetry.insights.summary = summary
+        self.addCleanup(setattr, dashtelemetry.insights, 'summary', real)
+        dashtelemetry._cache.pop(self.tmp.name, None)
+
+        def ask():
+            return dashtelemetry.cached_insights(self.tmp.name, clock=lambda: t[0])
+        self.assertEqual(ask(), {'n': 1})
+        with open(os.path.join(self.tmp.name, dashtelemetry.telemetry.EVENTS), 'a', encoding='utf8') as f:
+            f.write('{}\n')   # the events file grows every round
+        self.assertEqual((ask(), len(calls)), ({'n': 1}, 1))   # inside the minute: reused
+        t[0] += dashtelemetry.INSIGHTS_TTL
+        self.assertEqual([ask(), ask()], [{'n': 1}] * 2)   # older: served at once, worked out once behind it
+        gate.set()
+        for th in threading.enumerate():
+            if th.name == 'tutti-insights':
+                th.join(10)
+        self.assertEqual((ask(), len(calls)), ({'n': 2}, 2))
+
+    def test_the_views_share_one_parse_of_the_backlog_and_the_scout_questions_until_they_change(self):
+        from tutti import backlog
+        cfg = {'project': {'state': self.tmp.name}}
+        with backlog.locked(cfg) as d:
+            backlog.add(d, backlog.new_task('tutti', 'one'))
+        a = backlog.load_shared(cfg)
+        self.assertIs(backlog.load_shared(cfg), a)
+        with backlog.locked(cfg) as d:
+            backlog.add(d, backlog.new_task('tutti', 'two'))
+        self.assertEqual(len(backlog.load_shared(cfg)['tasks']), 2)
+        self.assertIsNot(backlog.load(cfg), backlog.load(cfg))   # load() stays a fresh copy for writers
+        with scouts.locked(cfg) as d:
+            d['requests'] = []
+        s = scouts.load_shared(cfg)
+        self.assertIs(scouts.load_shared(cfg), s)
+        self.assertEqual(s['requests'], [])
+
+
 if __name__ == '__main__':
     unittest.main()

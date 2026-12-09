@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- A warm dashboard round on a real household now takes about 0.33 s (it was 0.9 s; t960). The changes: an ended job's log
+  is read again only when its files change; the Insights summary is reused for a minute and worked out behind the page;
+  the views share one parse of the backlog and the scout questions until those files change; a usage reading is matched
+  by account before its time is parsed.
+
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last
   read), each reading time is parsed once, the model servers' answers for the cards are reused for 15 s and refreshed
   behind them, a scout's measured cost is worked out only when its files change, and a queued task's steps in the views

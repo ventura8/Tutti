@@ -4,6 +4,7 @@ Everything the page sends is reduced to categories and scrubbed text here, on th
 import json
 import os
 import re
+import threading
 import time
 
 from . import config, insights, scrub, selfimprove, telemetry
@@ -12,6 +13,7 @@ PANELS = ('usage', 'attention', 'running', 'machines', 'autopilot', 'main', 'wor
           'insights', 'selfimprove', 'tiles', 'appbar', 'helper', 'page')
 LOCATION_RX = re.compile(r'(\S+):(\d{1,7}):(\d{1,7})')
 _cache = {}
+_busy = set()
 
 
 def body(raw):
@@ -79,19 +81,35 @@ def save_self_improve(collector, raw):
     return 200, {'ok': True, 'enabled': data['enabled']}
 
 
-def cached_insights(folder, days=7):
-    """The Insights summary, read again only when the events file changed (the page polls every few seconds)."""
+INSIGHTS_TTL = 60.0   # seconds one Insights summary serves (t960): the events file grows every round, so its mtime alone always missed
+
+
+def cached_insights(folder, days=7, clock=time.time):
+    """The Insights summary: worked out again at most once a minute and only when the events file changed; an older one
+    is returned at once while one thread works out the next (t960), so a round never reads a week of events itself."""
     path = os.path.join(folder, telemetry.EVENTS)
     try:
         stamp = os.path.getmtime(path)
     except OSError:
         stamp = 0
     hit = _cache.get(folder)
-    if hit and hit[0] == stamp and time.time() - hit[1] < 300:
+    age = clock() - hit[1] if hit else None
+    if hit and (age < INSIGHTS_TTL or (hit[0] == stamp and age < 300)):   # an unchanged file: the week still moves on
         return hit[2]
-    s = insights.summary(telemetry.read_events(folder, insights.since_iso(days)), days)
-    _cache[folder] = (stamp, time.time(), s)
-    return s
+
+    def work():
+        try:
+            s = insights.summary(telemetry.read_events(folder, insights.since_iso(days)), days)
+            _cache[folder] = (stamp, clock(), s)
+            return s
+        finally:
+            _busy.discard(folder)
+    if not hit:
+        return work()
+    if folder not in _busy:
+        _busy.add(folder)
+        threading.Thread(target=work, name='tutti-insights', daemon=True).start()
+    return hit[2]
 
 
 def view(cfg):

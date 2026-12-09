@@ -623,7 +623,7 @@ def gains(cfg, st, summary):
 
 def view(cfg, summary=None):
     st = read_state(cfg)
-    done = {t.get('sig') for t in backlog.load(cfg)['tasks'] if str(t.get('sig') or '').startswith('ai:') and t['status'] == 'done'}
+    done = {t.get('sig') for t in backlog.load_shared(cfg)['tasks'] if str(t.get('sig') or '').startswith('ai:') and t['status'] == 'done'}
     props = st.get('proposals') or []
     return {'switches': {k: switch(cfg, k) for k in SWITCHES}, 'proposals': len(props), 'done': len(done),
             'recent': props[-5:][::-1], 'tuned': (st.get('tuned') or [])[-10:][::-1],

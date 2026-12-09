@@ -2527,7 +2527,7 @@ def task_view(cfg, t, now, eta_history=None):
 def view(cfg, now=None):
     """The Autopilot panel: on or off, the last decision, the queue, the runs going, the results to review, what is parked."""
     now = now or time.time()
-    data = backlog.load(cfg)
+    data = backlog.load_shared(cfg)
     st = read_state(cfg)
     eta_history = tasketa.profiles(data['tasks'])
     tasks = [task_view(cfg, t, now, eta_history) for t in data['tasks'] if t['status'] not in ('done', 'dropped')]

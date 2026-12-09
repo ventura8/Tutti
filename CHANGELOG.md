@@ -11,6 +11,9 @@
 
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to
   the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274). Its page logic is tested in node: a link only on plain http and only for an `https://host[:port]` origin.
+- Dashboard (t237): each attempt of an opened task says who ran it (worker and model), how long it took, its kind of
+  failure and its run, and opens to **Log tail**, the last 12 lines of its log (colour codes removed, credentials
+  replaced, each line cut at 200 characters).
 
 ### Fixed
 

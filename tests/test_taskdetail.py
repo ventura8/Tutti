@@ -35,6 +35,33 @@ class Detail(unittest.TestCase):
         self.assertEqual((len(d['attempts']), d['attempts_total']), (taskdetail.ATTEMPTS, 15))
         self.assertEqual((d['attempts'][0]['why'], d['attempts'][0]['ok']), ('try 14', True))
 
+    def test_an_attempt_says_who_how_long_its_run_and_its_log_tail_cleaned(self):
+        lines = '\n'.join(f'line {i}' for i in range(30))
+        a = {'at': 1794856700, 'started': 1794856100, 'step': 'codex', 'worker': 'codex', 'model': 'gpt-5', 'ok': False,
+             'class': 'environment', 'run': '1796-2', 'why': 'check failed',
+             'tail': f'{lines}\n\x1b[38:2::255:0:0m\x1b[>4;1m\x1b[ q\x1b[31mtoken ghp_abcdefghijklmnop0123\x1b[0m\n'}
+        got = taskdetail.attempts({'attempts': [a]})[0]
+        self.assertEqual((got['who'], got['took'], got['run'], got['kind']), ('codex / gpt-5', '10 min', '1796-2', 'environment'))
+        tail = got['tail'].splitlines()
+        self.assertEqual(len(tail), taskdetail.TAIL_LINES)
+        self.assertEqual(tail[0], 'line 19')
+        self.assertNotIn('\x1b', got['tail'])
+        self.assertNotIn('ghp_abcdefghijklmnop0123', got['tail'])
+
+    def test_an_attempt_without_times_or_tail_falls_back_to_its_reason(self):
+        got = taskdetail.attempts({'attempts': [{'ok': True, 'why': 'passed', 'started': 'x', 'at': 5},
+                                                {'ok': False, 'at': 1, 'started': 9}]})
+        self.assertEqual((got[0]['took'], got[0]['tail']), ('', ''))
+        self.assertEqual((got[1]['took'], got[1]['tail']), ('', 'passed'))
+        self.assertEqual(taskdetail._took({'at': 7300, 'started': 0}), '2.0 h')
+        blank = taskdetail.attempts({'attempts': [{'ok': False, 'tail': '\x1b[0m\n  \n', 'why': 'no output'}]})[0]
+        self.assertEqual(blank['tail'], 'no output')
+        key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----'
+        leaked = taskdetail.attempts({'attempts': [{'ok': False, 'tail': f'before\n{key}\nafter'}]})[0]['tail']
+        self.assertNotIn('MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', leaked)
+        self.assertIn('after', leaked)
+        self.assertEqual(taskdetail._took({'at': 30, 'started': 0}), '30 s')
+
     def test_a_bare_task_shows_only_what_is_set_and_no_unsafe_link(self):
         self.assertIsNone(taskdetail.detail({'id': 't1', 'pr': 'https://user:ghp_' + 'a' * 36 + '@github.example/o/a/pull/1'})['pr'])
         d = taskdetail.detail({'id': 't1', 'title': 'x', 'pr': 'javascript:alert(1)', 'attempts': ['junk']})
@@ -88,7 +115,7 @@ class Detail(unittest.TestCase):
         out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
         for part in ('Id t7', 'Pull request', 'Done when', 'The legend fits a phone.', 'Attempts (15, newest first)', 'try 14',
                      'Notes (8 of 13, newest last)', 'Dependencies', 'Depends on: t2',
-                     'Who runs it', 'codex first, then agy', 'Not again: cursor'):
+                     'Who runs it', 'codex first, then agy', 'Not again: cursor', 'Log tail'):
             self.assertIn(part, out)
 
 

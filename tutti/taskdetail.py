@@ -2,11 +2,14 @@
 
 Pure: a task dict in, short labelled facts out. Bounded (the last notes and attempts, each cut), credentials replaced
 (scrub.secrets_only): every signed-in viewer sees the Queued list."""
+import re
 from datetime import datetime, timezone
 
 from . import scrub
 
 NOTES, ATTEMPTS, CUT = 8, 10, 400
+TAIL_LINES, TAIL_LINE = 12, 200   # an attempt's log tail: its last lines, each cut
+ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07')   # CSI (any parameter, intermediate, final byte), OSC
 
 
 def _when(ts):
@@ -36,13 +39,39 @@ def facts(t):
     return [[k, _text(v)] for k, v in rows if v not in (None, '', [], 0) or k == 'Priority' and v == 0]
 
 
+def _took(a):
+    """How long an attempt ran, from its start to its end ('' when either is missing)."""
+    try:
+        seconds = float(a['at']) - float(a['started'])
+    except (KeyError, TypeError, ValueError):
+        return ''
+    if seconds < 0:
+        return ''
+    return f'{round(seconds)} s' if seconds < 120 else f'{round(seconds / 60)} min' if seconds < 7200 else f'{seconds / 3600:.1f} h'
+
+
+def _clean(raw):
+    """The last lines of a log, colour codes removed and credentials replaced over the whole text first (a key block spans
+    lines), blank lines dropped, each line cut."""
+    text = scrub.secrets_only(ANSI.sub('', str(raw or '')))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()][-TAIL_LINES:]
+    return '\n'.join(line[:TAIL_LINE] for line in lines)
+
+
+def _tail(a):
+    """The attempt's log tail; its reason when the kept tail is empty once cleaned."""
+    return _clean(a.get('tail')) or _clean(a.get('why'))
+
+
 def attempts(t):
-    """The last attempts, newest first: when, where, ok and why."""
+    """The last attempts, newest first: when, where, who, how long, ok, why, its run and its log tail."""
     out = []
     for a in list(t.get('attempts') or [])[-ATTEMPTS:][::-1]:
         if isinstance(a, dict):
+            who = ' / '.join(str(v) for v in (a.get('worker'), a.get('model')) if v)
             out.append({'at': _when(a.get('at')), 'step': _text(a.get('step') or a.get('worker') or '', 60), 'ok': bool(a.get('ok')),
-                        'why': _text(a.get('why') or '', CUT)})
+                        'why': _text(a.get('why') or '', CUT), 'run': _text(a.get('run') or '', 60), 'who': _text(who, 80),
+                        'took': _took(a), 'kind': _text(a.get('class') or '', 30), 'tail': _tail(a)})
     return out
 
 

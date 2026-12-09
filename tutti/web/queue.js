@@ -31,6 +31,17 @@ function detailList(rows) {
     return el('dl', { class: 'qdetail__facts' }, ...rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
 }
 
+// One attempt: when, where, ok and why, then who ran it, how long, its run, and its log tail behind its own toggle
+function attemptNode(a) {
+    const more = [a.who, a.took && `took ${a.took}`, a.kind && (a.ok ? a.kind : `${a.kind} failure`),
+        a.run && `run ${a.run}`].filter(Boolean).join(' · ');
+    return el('li', { 'data-ok': String(a.ok) },
+        el('span', { text: `${a.at} · ${a.step || 'unknown step'} · ${a.ok ? 'ok' : 'failed'}${a.why ? ': ' + a.why.split('\n')[0] : ''}` }),
+        more ? el('span', { class: 'row__note', text: ` (${more})` }) : '',
+        a.tail ? el('details', { class: 'qdetail__tail' }, el('summary', { text: `Log tail${a.run ? ' of ' + a.run : ''}` }),
+            el('pre', { class: 'qdetail__log', text: a.tail })) : '');
+}
+
 // The expanded body from one /api/task answer (pure but for el(): node tests build it with a fake el)
 function taskDetailNodes(d, head = 'h4') {   // head: the level under the list's own heading (axe heading-order)
     const out = [detailList(d.facts || [])];
@@ -47,8 +58,7 @@ function taskDetailNodes(d, head = 'h4') {   // head: the level under the list's
     if ((d.criteria || []).length) out.push(el(head, { class: 'qdetail__head', text: 'Done when' }), el('ul', {}, ...d.criteria.map((c) => el('li', { text: c }))));
     if ((d.attempts || []).length) {
         out.push(el(head, { class: 'qdetail__head', text: `Attempts (${d.attempts_total}, newest first)` }),
-            el('ol', { class: 'qdetail__attempts' }, ...d.attempts.map((a) => el('li', { 'data-ok': String(a.ok),
-                text: `${a.at} · ${a.step || 'unknown step'} · ${a.ok ? 'ok' : 'failed'}${a.why ? ': ' + a.why : ''}` }))));
+            el('ol', { class: 'qdetail__attempts' }, ...d.attempts.map(attemptNode)));
     }
     if ((d.notes || []).length) {
         out.push(el(head, { class: 'qdetail__head', text: `Notes (${d.notes.length} of ${d.notes_total}, newest last)` }),

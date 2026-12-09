@@ -800,6 +800,8 @@ body[data-view-name='chat'] .foot { display: none; }
 .qdetail__head { font-size: 0.875rem; font-weight: 600; margin: 4px 0 0; }
 .qdetail ul, .qdetail ol { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .qdetail__attempts li[data-ok='false'] { color: var(--on-surface-2); }
+.qdetail__log { margin: 4px 0 0; padding: 8px; max-height: 16em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 0.8125rem/1.4 ui-monospace, monospace; background: var(--surface-2, transparent); border-radius: 8px; }
 /* t252: the Agents tab */
 .agents { display: grid; gap: 12px; max-width: 1500px; margin: 0 auto; }
 .agents[hidden] { display: none; }

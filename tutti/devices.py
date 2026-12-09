@@ -271,6 +271,8 @@ def status(pol, r, serial=''):
 
 
 EXTERNAL_STALE_MINUTES = 30
+MISSING_LOCK_DIR = ('tutti: skipping the lock file $f (devices.<d>.external_lock): its folder is not on this machine, so no other '
+                    'tool can hold it here; the run goes on. Fix: set external_lock to a path on the machine the device is on')
 
 
 def external_lock(device):
@@ -300,10 +302,13 @@ def external_wrap(found, command, who='tutti'):
         f'while [ -e {shlex.quote(p)} ] && [ $(( $(date +%s) - $(stat -c %Y {shlex.quote(p)}) )) -lt {stale} ]; do '
         f'echo "tutti: waiting for {p}: $(head -c 200 {shlex.quote(p)})"; sleep 30; done && ' for p, stale in have)
     files = ' '.join(shlex.quote(p) for p, _ in have)
-    take = f'for f in {files}; do printf "%s %s\\n" {shlex.quote(who)} "$(date -Iseconds)" > "$f"; done && ' if have else ''
+    # A lock path whose folder is not on this machine (a path written for another host) is skipped with a note: the
+    # run goes on instead of failing to write it, and the refresh loop below never creates it (touch -c).
+    take = (f'for f in {files}; do if [ -d "$(dirname "$f")" ]; then printf "%s %s\\n" {shlex.quote(who)} "$(date -Iseconds)" > "$f"; '
+            f'else echo "{MISSING_LOCK_DIR}"; fi; done && ') if have else ''
     users = ' '.join(f'{prep.users_path(d)}/run-$$' for d in found)
     register = ''.join(f'mkdir -p {prep.users_path(d)} && ' for d in found) + f'touch {users} && '
-    refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
+    refresh = f'{{ while :; do touch -c {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
     awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in found)
     # Keep every monitor, including timeout and its adb child, in one process group for teardown.
     stop = 'if [ -n "${monitor:-}" ]; then ' + STOP_MONITOR + '; fi'

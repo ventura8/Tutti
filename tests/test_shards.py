@@ -207,6 +207,19 @@ class ExternalLockTest(Base):
         with open(out, encoding='utf8') as f:
             return SimpleNamespace(returncode=rc, stdout=f.read())
 
+    def test_a_lock_path_whose_folder_is_not_on_this_machine_is_skipped_and_the_command_runs(self):
+        lock = os.path.join(self.tmp.name, 'other-host', 'adb-S1.lock')   # written for another machine: no such folder
+        r = self.run_wrapped(lock, 'echo ran; exit 3')
+        self.assertEqual(r.returncode, 3)
+        self.assertIn('ran', r.stdout)
+        self.assertIn('its folder is not on this machine', r.stdout)
+        self.assertFalse(os.path.exists(os.path.dirname(lock)))
+
+    def test_a_lock_path_on_this_machine_gets_no_skip_note(self):
+        lock = os.path.join(self.tmp.name, 'adb-S1.lock')
+        r = self.run_wrapped(lock, 'true')
+        self.assertNotIn('its folder is not on this machine', r.stdout)
+
     def test_the_lock_file_is_written_while_the_command_runs_and_removed_after(self):
         lock = os.path.join(self.tmp.name, 'adb-S1.lock')
         r = self.run_wrapped(lock, f'cat {lock}; exit 4')

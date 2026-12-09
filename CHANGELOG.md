@@ -11,6 +11,9 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Added
 
+- Dashboard (t237): an opened task shows **Time and cost**: the time its attempts took, its time left (running) or how
+  long an attempt usually takes (queued), from similar passing attempts, and the credits its runs reported, or that its
+  workers reported none.
 - Dashboard (t237): each task on the **Board** opens to everything it has, like a queued one, and a queued test shard
   opens to its own fields (status, target, why, tests, command and the rest, at most 16, credentials replaced).
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to

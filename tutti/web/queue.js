@@ -54,6 +54,9 @@ function taskDetailNodes(d, head = 'h4') {   // head: the level under the list's
             el('p', { class: 'row__note', text: r.why }),
             r.skipped.length ? el('p', { class: 'row__note', text: `Not again: ${r.skipped.join(', ')} (failed the same way twice)` }) : '');
     }
+    if ((d.effort?.lines || []).length) {   // t237: time spent, time left, credits
+        out.push(el(head, { class: 'qdetail__head', text: 'Time and cost' }), el('ul', {}, ...d.effort.lines.map((l) => el('li', { text: l }))));
+    }
     if ((d.links || []).length) out.push(el(head, { class: 'qdetail__head', text: 'Dependencies' }), el('ul', {}, ...d.links.map((l) => el('li', { text: l }))));
     if ((d.criteria || []).length) out.push(el(head, { class: 'qdetail__head', text: 'Done when' }), el('ul', {}, ...d.criteria.map((c) => el('li', { text: c }))));
     if ((d.attempts || []).length) {

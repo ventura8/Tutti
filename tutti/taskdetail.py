@@ -100,7 +100,73 @@ def get(cfg, path):
     if not task:
         return 404, {'error': f'task-detail: no task "{tid}" in the backlog: it was removed; refresh the dashboard'}
     from . import taskdeps
-    return 200, {'id': tid, **detail(task), 'links': taskdeps.describe(task, tasks), 'runners': runners(cfg, task)}
+    return 200, {'id': tid, **detail(task), 'links': taskdeps.describe(task, tasks), 'runners': runners(cfg, task),
+                 'effort': effort(cfg, task, tasks)}
+
+
+def _span(seconds):
+    seconds = max(0, round(seconds))
+    return f'{seconds} s' if seconds < 120 else f'{round(seconds / 60)} min' if seconds < 7200 else f'{seconds / 3600:.1f} h'
+
+
+def _eta_text(task, tasks, now):
+    """Time left (a running task) or how long one attempt usually takes (a queued one), from comparable passing attempts
+    (tutti/tasketa.py); why there is no estimate otherwise."""
+    from . import tasketa
+    if task.get('status') not in ('running', 'queued'):
+        return ''
+    step = task.get('step') if task.get('status') == 'running' else task.get('prefer') or task.get('step') or ''
+    clean = [{**t, 'attempts': [a for a in t.get('attempts') or [] if isinstance(a, dict)]} for t in tasks if isinstance(t, dict)]
+    e = tasketa.estimate(task, step, tasketa.profiles(clean), now)
+    n = e.get('samples', 0)
+    if e['state'] == 'running':
+        return f'about {_span(e["remaining_seconds"])} left on {step} (from {n} similar attempts)'
+    if e['state'] == 'overdue':
+        return f'running longer than the usual {_span(e["duration_seconds"])} on {step} (from {n} similar attempts)'
+    if e['state'] == 'duration':
+        return f'an attempt on {step} usually takes {_span(e["duration_seconds"])} (from {n} similar attempts)'
+    return f'no estimate yet: {e.get("reason", "nothing to compare")} ({n} of {tasketa.MIN_SAMPLES} needed)'
+
+
+def _credits(cfg, runs):
+    """(credits spent, runs that reported them) over the task's runs, read from the worker run log."""
+    import json
+    import os
+
+    from . import config, delegate
+    total, counted = 0.0, 0
+    try:
+        with open(os.path.join(config.state_dir(cfg), delegate.RUN_LOG), encoding='utf8') as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                c = e.get('credits')
+                if e.get('id') in runs and isinstance(c, (int, float)) and not isinstance(c, bool):
+                    total, counted = total + c, counted + 1
+    except (OSError, KeyError, TypeError):   # no state folder in this config, or no log yet: nothing reported
+        pass
+    return total, counted
+
+
+def effort(cfg, task, tasks, now=None):
+    """{lines}: the time the task's attempts took, its time left or usual attempt length, and the credits its runs reported
+    (t237). Cloud workers do not report tokens per run: the answer says so instead of a zero."""
+    import time
+    tries = [a for a in task.get('attempts') or [] if isinstance(a, dict)]
+    spans = [float(a['at']) - float(a['started']) for a in tries
+             if isinstance(a.get('at'), (int, float)) and isinstance(a.get('started'), (int, float)) and a['at'] >= a['started']]
+    lines = [f'{_span(sum(spans))} over {len(spans)} timed attempt{"s" if len(spans) != 1 else ""}' if spans
+             else 'no timed attempt yet']
+    eta = _eta_text(task, tasks, time.time() if now is None else now)
+    if eta:
+        lines.append(eta)
+    runs = {str(a.get('run')) for a in tries if a.get('run')}
+    credits, counted = _credits(cfg, runs) if runs else (0.0, 0)
+    lines.append(f'{credits:g} credits over {counted} of {len(runs)} runs (the others did not report any)' if counted
+                 else 'tokens and cost: its workers did not report any for its runs')
+    return {'lines': lines}
 
 
 def runners(cfg, task):

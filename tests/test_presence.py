@@ -290,6 +290,8 @@ while True:
     i += 1
     durable.dump_json(p, {"i": i, "pad": "x" * random.randint(1, 20000)})
     durable.append_line(log, '{"i": %d, "pad": "%s"}' % (i, "y" * random.randint(1, 5000)))
+    if i == 1:   # both files exist now: the test's kills start after this line (t972)
+        print("ready", flush=True)
 '''
 
 
@@ -323,10 +325,14 @@ class NothingLost(Base):
         path, log = os.path.join(self.tmp.name, 's.json'), os.path.join(self.tmp.name, 'u.jsonl')
         rng = random.Random(7)
         for _ in range(6):
-            p = subprocess.Popen([sys.executable, '-c', WRITER, root, path, log])
+            # Wait for the writer's first whole write: on a loaded machine its start-up alone outlasted the random delay,
+            # so the kill came before any file existed and the read failed (t972; the writer itself is atomic)
+            p = subprocess.Popen([sys.executable, '-c', WRITER, root, path, log], stdout=subprocess.PIPE, text=True)
+            self.assertEqual(p.stdout.readline().strip(), 'ready')
             time.sleep(0.05 + rng.random() * 0.2)
             os.kill(p.pid, signal.SIGKILL)
             p.wait()
+            p.stdout.close()
             with open(path, encoding='utf8') as f:
                 self.assertIn('i', json.load(f))   # whole: the old file or the new one
             durable.repair_jsonl(log)

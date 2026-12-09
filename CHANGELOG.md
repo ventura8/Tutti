@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- Chat UI (t200): clearer message hierarchy and spacing, Tutti/worker identity on every answer, unobtrusive per-answer
+  token/energy/cost chips, stronger empty/loading/error states, tablet breakpoint, and tighter keyboard/screen-reader
+  labels. Colours stay on the dashboard theme tokens (light/dark).
+
 ### Fixed
 
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last

@@ -580,6 +580,7 @@ The per-person keys (`user`, `household`, `pacing`, `main.agent`, `main.preferre
 | `workers.*.opt_in` | switch | `False` | Opt-in: Off until you turn it on, without costing money. | admin |
 | `workers.*.host` | text |  | Server: The model server, host:port. | admin |
 | `workers.*.model` | text |  | Model: The model's name on the server. | admin |
+| `workers.*.max_minutes` | number (min) | `90` | Time limit: A run is stopped after this long and counts as a failed attempt; 0: no limit. | admin |
 | `workers.*.threads` | number |  | Threads: CPU threads the model may use. | admin |
 | `workers.*.num_ctx` | number (tokens) |  | Context: The model's context window. | admin |
 | `workers.*.context_tokens` | number (tokens) |  | Context window: Used by autocompact when the worker does not say. | admin |

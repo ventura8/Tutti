@@ -5,7 +5,7 @@
 ### Added
 
 - A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to
-  the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274).
+  the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274). Its page logic is tested in node: a link only on plain http and only for an `https://host[:port]` origin.
 
 ### Fixed
 

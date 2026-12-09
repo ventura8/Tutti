@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- A phone on the plain http LAN address, where browsers refuse to install the app, gets an **Install app (https)** link to
+  the dashboard's private https name (`dashboard.origins` or the Tailscale name) when one is set (t274).
+
 ### Fixed
 
 - The dashboard round costs less CPU (t958): the usage log is parsed incrementally (only lines appended since the last

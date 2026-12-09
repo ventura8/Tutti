@@ -137,6 +137,7 @@ include tests/test_check_cache.py
 include tests/test_check_changelog.py
 include tests/test_cli_argv.py
 include tests/test_cli_missing.py
+include tests/test_prmerge.py
 include tests/test_codewatch.py
 include tests/test_computer_use.py
 include tests/test_conduct.py
@@ -448,6 +449,7 @@ include tutti/remote.py
 include tutti/report.py
 include tutti/reroute.py
 include tutti/resolver.py
+include tutti/prmerge.py
 include tutti/review.py
 include tutti/rolematrix.py
 include tutti/roles.py

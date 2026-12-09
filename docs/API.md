@@ -47,7 +47,7 @@ Every `tutti` command uses the same codes:
 | 0 | Done. |
 | 1 | Failed, with the reason and the next step on stderr (a config error, a refused ship, a missing task, a failed check). |
 | 2 | Refused before it started: wrong arguments (argparse), an unknown name, a public address for a server. |
-| 3 | Nothing to do it with: no worker has room (`run auto`), a test target that cannot be picked, a page still loading. |
+| 3 | Nothing to do it with: no worker has room (`run auto`), a test target that cannot be picked, a page still loading, a pull request whose checks have not all finished (`tutti pr merge`). |
 | 4 | `tutti pr review`: a reviewer the policy waits for (`review.coderabbit` or `review.greptile`: `wait`) is rate-limited; nothing merged, ask again later. |
 | 75 | This machine is not the active main machine now (docs/FAILOVER.md): a client tries the next one. |
 | 124 | `tutti wait`: the thing waited for did not appear within `--timeout`. |
@@ -1380,18 +1380,20 @@ usage: tutti run [-h] [--dir DIR] [--show] [--input PATH] [--on ON] [--repo REPO
 
 ### `tutti pr`
 
-pull requests: `pr review <n>` asks the reviewers, says when none will come, and falls back to a local review by a cheap worker posted to the pull request
+pull requests: `pr review <n>` asks the reviewers, says when none will come, and falls back to a local review by a cheap worker posted to the pull request; `pr merge <n>` squash-merges only when every check has completed and passed (pending is not ready: exit 3; a failed check: exit 1)
 
 ```text
-usage: tutti pr [-h] [--repo REPO] [--timeout TIMEOUT] [--no-post] [--event {open,push,ready}] {review} number
+usage: tutti pr [-h] [--repo REPO] [--timeout TIMEOUT] [--wait] [--no-post] [--event {open,push,ready}]
+                {review,merge} number
 ```
 
 | Argument | What it does | Default |
 | --- | --- | --- |
-| `action {review}` |  |  |
+| `action {review,merge}` |  |  |
 | `number` |  |  |
 | `--repo` | owner/name (default: the repository of the current directory) |  |
-| `--timeout` | minutes to wait for the reviewers (default: review.timeout_minutes) |  |
+| `--timeout` | minutes to wait for the reviewers (default: review.timeout_minutes), or with merge --wait for the checks (default 60) |  |
+| `--wait` | merge: wait for pending checks to finish instead of refusing at once |  |
 | `--no-post` | print the fallback review instead of posting it |  |
 | `--event` | the pull request event this review is for; only reviewers whose review.modes allow it are asked (default: every reviewer not set to never) |  |
 

@@ -990,8 +990,11 @@ def note_limits(cfg, worker, lines):
 
 
 def cmd_pr(cfg, a):
-    """`tutti pr review <n>`: reviewers, the wait, the fallback review."""
+    """`tutti pr review <n>`: reviewers, the wait, the fallback review. `tutti pr merge <n>`: only after every check passed."""
     repo = review.repo_of(a.repo)
+    if a.action == 'merge':
+        from . import prmerge
+        return prmerge.merge(repo, a.number, review.gh, wait=a.wait, timeout_s=(a.timeout or 60) * 60, say=say)
     trial.in_trial(cfg, repo, a.number, say)   # a scout in its review trial is asked too; advisory, never blocking
     return review.review(cfg, a.number, repo, a.timeout, post=not a.no_post, say=say, event=a.event)
 
@@ -2345,11 +2348,14 @@ def parser():
     s.add_argument('--id', help=argparse.SUPPRESS)
     s.add_argument('--extra', action='append', help=argparse.SUPPRESS)
     s = add('pr', cmd_pr, 'pull requests: `pr review <n>` asks the reviewers, says when none will come, and falls back to a local '
-                          'review by a cheap worker posted to the pull request')
-    s.add_argument('action', choices=['review'])
+                          'review by a cheap worker posted to the pull request; `pr merge <n>` squash-merges only when every '
+                          'check has completed and passed (pending is not ready: exit 3; a failed check: exit 1)')
+    s.add_argument('action', choices=['review', 'merge'])
     s.add_argument('number', type=int)
     s.add_argument('--repo', help='owner/name (default: the repository of the current directory)')
-    s.add_argument('--timeout', type=float, help='minutes to wait for the reviewers (default: review.timeout_minutes)')
+    s.add_argument('--timeout', type=float, help='minutes to wait for the reviewers (default: review.timeout_minutes), or with '
+                                                 'merge --wait for the checks (default 60)')
+    s.add_argument('--wait', action='store_true', help='merge: wait for pending checks to finish instead of refusing at once')
     s.add_argument('--no-post', action='store_true', help='print the fallback review instead of posting it')
     s.add_argument('--event', choices=['open', 'push', 'ready'],
                    help='the pull request event this review is for; only reviewers whose review.modes allow it are asked '

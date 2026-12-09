@@ -2603,6 +2603,11 @@ class PromptBudget(unittest.TestCase):
         self.assertLessEqual(chatctl.tokens(chat.system_prompt(snap, user, known, native_tools=True)), self.NATIVE)
         self.assertLessEqual(chatctl.tokens(chat.system_prompt(snap, user, known, native_tools=False)), self.TEXT)
 
+    def test_the_prompt_never_lets_the_model_ask_the_owner_to_re_poll(self):
+        # t439: a run without a report is checked by Tutti itself (t296); the model's own words must not ask for 'continue'
+        prompt = chat.system_prompt({}, {'email': 'owner@example.com', 'role': 'admin'}, {}, native_tools=True)
+        self.assertIn('never ask the user to say continue, check\nagain or re-poll it', prompt)
+
     def test_the_budget_is_a_real_limit(self):
         huge = {'devices': {'items': [{'name': 'd' * 9000, 'status': 'idle'}]}}
         self.assertGreater(chatctl.tokens(chat.system_prompt(huge, {'role': 'admin'}, {}, native_tools=True)), self.NATIVE)

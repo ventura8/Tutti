@@ -28,19 +28,12 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Fixed
 
-- The Codex usage reader says "closed without a rate limits response" also when the app-server exits before the
-  first request is written, instead of a broken-pipe error (and a second one from closing its input); the test of
-  that case covers both orders, so it no longer fails one run in many (t967).
-- Insights' slowest commands leave out the ones that wait or serve by design (`wait`, `dashboard`, `mcp`, `tunnel`,
-  `quiet wait`), so `tutti wait run` lasting as long as its run no longer files a latency task (t883).
 - The dashboard's probe round no longer crashes with ConfigError while the config file is broken by an edit (t255): it
   keeps the last good config and the page says why, as an edit seen between rounds already did.
 - `tutti run` no longer crashes with FileNotFoundError when its run folder was removed (t257): the exit code file
   makes its folder, a missing log reads as empty, and a missing report says where the log is and to rerun the task.
 - A crash inside the standard library is recorded with the Tutti code that called it (t878): `FileNotFoundError in
   _execute_child` now reads `... (from <module>:<function>)` in `tutti telemetry report`, so a missing program points to its caller.
-- `tutti backlog done`/`rm` and the MCP `backlog_complete` no longer close a task another session has claimed: it is
-  refused unless `--force --reason` (MCP `force_reason`) says why, and that reason is kept on the task (t963).
 - Sentry triage drafting no longer crashes its round (t892): a model call that raises for one report counts as one failed
   try (retried next round, up to three), and a malformed request in the scouts' list is skipped.
 - Telemetry: `quiet` exiting 1 (nobody here, or the wait timed out) and `test` exiting 1 (the tested command failed) are

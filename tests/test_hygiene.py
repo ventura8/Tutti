@@ -94,7 +94,7 @@ def ctx(cfg, sh, win=None, questions=(), lowered=None):
     c = SimpleNamespace(cfg=cfg, now=NOW, sh=sh, win=win or Windows(), questions=lambda cfg: list(questions),
                         offer=lambda cfg, key, q, why: offered.append((key, q)),
                         set_yield=lambda m, on, note='': lowered.append(m['name']) or 0,
-                        ask=lambda cfg, key, q, why: asked.append((key, q)), remove_worktree=lambda p: False,
+                        ask=lambda cfg, key, q, why: asked.append((key, q)), remove_worktree=lambda p, keep=None: False,
                         busy_dirs=lambda: set())
     return c, asked, offered, lowered
 
@@ -289,6 +289,41 @@ class Check(unittest.TestCase):
 
 
 class Worktrees(unittest.TestCase):
+    def repo_with_worktree(self):
+        root = tmpdirs.mkdtemp()
+        repo, wt = os.path.join(root, 'repo'), os.path.join(root, 'tutti-run-1-x')
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+        subprocess.run(['git', 'init', '-q', repo], check=True)
+        with open(os.path.join(repo, 'a.txt'), 'w', encoding='utf8') as f:
+            f.write('one\n')
+        subprocess.run([*git, '-C', repo, 'add', '-A'], check=True)
+        subprocess.run([*git, '-C', repo, 'commit', '-qm', 'base'], check=True)
+        subprocess.run(['git', '-C', repo, 'worktree', 'add', '-q', '--detach', wt], check=True)
+        return root, repo, wt
+
+    def test_a_dirty_old_worktree_is_kept_as_a_patch_then_removed(self):
+        # t266: worktrees with changes were never removed and piled up (339 on one machine)
+        root, repo, wt = self.repo_with_worktree()
+        with open(os.path.join(wt, 'a.txt'), 'w', encoding='utf8') as f:
+            f.write('two\n')
+        with open(os.path.join(wt, 'new.txt'), 'w', encoding='utf8') as f:
+            f.write('untracked\n')
+        self.assertFalse(hygiene.remove_worktree(wt))   # no keep folder: left as it is
+        self.assertTrue(os.path.isdir(wt))
+        keep = os.path.join(root, 'kept')
+        self.assertTrue(hygiene.remove_worktree(wt, keep=keep))
+        self.assertFalse(os.path.exists(wt))
+        patch = os.path.join(keep, 'tutti-run-1-x.patch')
+        subprocess.run(['git', '-C', repo, 'apply', patch], check=True)   # the changes come back whole
+        with open(os.path.join(repo, 'new.txt'), encoding='utf8') as f:
+            self.assertEqual(f.read(), 'untracked\n')
+
+    def test_a_clean_worktree_goes_without_a_patch(self):
+        root, _repo, wt = self.repo_with_worktree()
+        keep = os.path.join(root, 'kept')
+        self.assertTrue(hygiene.remove_worktree(wt, keep=keep))
+        self.assertFalse(os.path.exists(keep))
+
     def test_an_old_run_worktree_is_a_candidate_unless_a_process_works_in_it(self):
         root = tmpdirs.mkdtemp()
         old = os.path.join(root, 'tutti-run-a')

@@ -434,13 +434,15 @@ Needs: admin role (changes something).
 
 ### `backlog_complete`
 
-Mark a task done (merged or otherwise finished).
+Mark a task done (merged or otherwise finished). A task another session claimed is refused unless force_reason says why it is closed over their claim (kept on the task).
 
 Needs: admin role (changes something).
 
 | Parameter | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `id` | string | yes | the task id |
+| `who` | string | no | this session's name |
+| `force_reason` | string | no | only to close another session's claimed task: why |
 
 ### `lease_claim`
 
@@ -1699,7 +1701,8 @@ the autopilot's queue of bounded tasks: add <repo> "<title>", list, rm <id>, see
 
 ```text
 usage: tutti backlog [-h] [--who WHO] [--scope PATH] [--check CHECK] [--size {S,M,L}] [--source SOURCE] [--note NOTE]
-                     [--all] [--json] [--on ON] [--with TOGETHER] [--merged-into MERGED_INTO]
+                     [--all] [--json] [--on ON] [--with TOGETHER] [--merged-into MERGED_INTO] [--force]
+                     [--reason REASON]
                      {add,list,rm,seed,retry,done,accept,claim,release,note,priority,deps,link,board,show} [repo]
                      [title]
 ```
@@ -1720,6 +1723,8 @@ usage: tutti backlog [-h] [--who WHO] [--scope PATH] [--check CHECK] [--size {S,
 | `--on` | link: the tasks it depends on, comma-separated ("" clears) (t243) |  |
 | `--with` | link: the tasks that go together with it, comma-separated ("" clears) |  |
 | `--merged-into` | link: the task it was folded into ("" clears) |  |
+| `--force` | done, rm: close a task another session has claimed (needs --reason) |  |
+| `--reason` | done, rm with --force: why it is closed over the other session's claim (kept on the task) |  |
 
 ### `tutti lease`
 

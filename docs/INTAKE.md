@@ -45,11 +45,14 @@ copy of it and leaves the rest of the file as it was. Commit it like any other c
 | Report a usage reading | `usage_report` | `tutti usage log <account> <percent>` |
 | Ask the owner | `ask_owner` | `tutti needs ask <id> "<question>" --option a --option b` |
 | Claude-only work | `claude_task` | `tutti run claude "<task>" --repo <repo>` |
-| Finish | `backlog_complete` | `tutti backlog done <id>` |
+| Finish | `backlog_complete` (`who`, `force_reason`) | `tutti backlog done <id> --who <session>` |
 | See the gaps | `outside_work` | `tutti intake` |
 
 - A **claimed** task belongs to that session: the autopilot does not start it; only that session's `release` gives it
   back to the queue. A parked task is answered first, a candidate accepted first.
+- Only the claiming session closes its task (`done`, `rm`). Another session's claim is refused with who holds it;
+  `--force --reason "<why>"` (MCP: `force_reason`) closes it anyway, and the line `closed (done) by <who> over <owner>'s
+  claim: <why>` is kept in the task's notes and printed, so the claiming session sees it.
 - Name the task id (`t123`) in every commit: that is how the intake guard links the commit to the task.
 - A question asked with `ask_owner` parks the task in the needs queue (docs/NEEDS.md); the owner's answer brings it back
   to the same session as claimed, with the answer in its notes, never to the autopilot.

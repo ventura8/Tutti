@@ -23,6 +23,8 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 - A crash inside the standard library is recorded with the Tutti code that called it (t878): `FileNotFoundError in
   _execute_child` now reads `... (from <module>:<function>)` in `tutti telemetry report`, so a missing program points to its caller.
+- `tutti backlog done`/`rm` and the MCP `backlog_complete` no longer close a task another session has claimed: it is
+  refused unless `--force --reason` (MCP `force_reason`) says why, and that reason is kept on the task (t963).
 - Sentry triage drafting no longer crashes its round (t892): a model call that raises for one report counts as one failed
   try (retried next round, up to three), and a malformed request in the scouts' list is skipped.
 - Telemetry: `quiet` exiting 1 (nobody here, or the wait timed out) and `test` exiting 1 (the tested command failed) are

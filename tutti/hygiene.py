@@ -347,17 +347,42 @@ def in_use(path, busy):
     return any(b == path or b.startswith(path + os.sep) for b in busy)
 
 
-def remove_worktree(path, run=subprocess.run):
-    """A clean run worktree removed through git (its branch kept); a worktree with changes is left. Returns True when gone."""
+def remove_worktree(path, run=subprocess.run, keep=None):
+    """An old run worktree removed through git (its branch kept). A clean one goes as it is. One with changes goes only when
+    `keep` (a folder) is given: its changes, untracked files included, are first saved there as `<name>.patch`
+    (`git apply` restores them), then it is force-removed; without `keep`, or if the patch cannot be written, it is left
+    (t266: 339 leftover worktrees with changes kept piling up). Returns True when gone."""
     st = run(['git', '-C', path, 'status', '--porcelain'], capture_output=True, text=True, check=False)
-    if st.returncode != 0 or st.stdout.strip():
+    if st.returncode != 0:
+        return False
+    dirty = bool(st.stdout.strip())
+    if dirty and not (keep and save_changes(path, keep, run)):
         return False
     common = run(['git', '-C', path, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                  capture_output=True, text=True, check=False)
     if common.returncode != 0:
         return False
-    r = run(['git', '--git-dir', common.stdout.strip(), 'worktree', 'remove', path], capture_output=True, text=True, check=False)
+    force = ['--force'] if dirty else []
+    r = run(['git', '--git-dir', common.stdout.strip(), 'worktree', 'remove', *force, path], capture_output=True, text=True,
+            check=False)
     return r.returncode == 0
+
+
+def save_changes(path, keep, run=subprocess.run):
+    """The worktree's changes against HEAD, untracked files included (marked intent-to-add first), written to
+    <keep>/<worktree name>.patch. True when the patch is written and not empty."""
+    if run(['git', '-C', path, 'add', '-A', '--intent-to-add'], capture_output=True, text=True, check=False).returncode != 0:
+        return False
+    d = run(['git', '-C', path, 'diff', 'HEAD', '--binary'], capture_output=True, text=True, check=False)
+    if d.returncode != 0 or not d.stdout.strip():
+        return False
+    try:
+        os.makedirs(keep, mode=0o700, exist_ok=True)
+        with open(os.path.join(keep, os.path.basename(path.rstrip(os.sep)) + '.patch'), 'w', encoding='utf8') as f:
+            f.write(d.stdout)
+    except OSError:
+        return False
+    return True
 
 
 # ---- Windows (a WSL machine's own side), over its plain ssh with PowerShell

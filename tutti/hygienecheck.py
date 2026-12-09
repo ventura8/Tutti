@@ -239,6 +239,9 @@ def clean_round(ctx, m, meas, entry, held):
     return [f'{m["name"]}: clean-up reclaimed {gb:.1f} GB' + (f' ({", ".join(x for x in done if x)})' if done else '')]
 
 
+LEFTOVERS = 'worktree-leftovers'
+
+
 def local_files(ctx, done):
     """Tutti's old run and quiet logs and its clean run worktrees, on this machine. Returns GB freed (logs only, measured)."""
     state = config.state_dir(ctx.cfg)
@@ -253,7 +256,8 @@ def local_files(ctx, done):
     root = config.expand((ctx.cfg.get('project') or {}).get('worktrees') or '')
     remove = getattr(ctx, 'remove_worktree', None) or hygiene.remove_worktree
     busy = (getattr(ctx, 'busy_dirs', None) or hygiene.busy_dirs)()
-    trees = [p for p in hygiene.old_worktrees(root, ctx.now, busy) if remove(p)] if root else []
+    keep = os.path.join(state, LEFTOVERS)   # an old worktree's changes are kept as a patch before it goes (t266)
+    trees = [p for p in hygiene.old_worktrees(root, ctx.now, busy) if remove(p, keep=keep)] if root else []
     if trees:
         done.append(f'{len(trees)} old run worktree(s)')
     return size / 1e9

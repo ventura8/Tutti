@@ -481,14 +481,27 @@ class UntrustedReads(ApiBase):
     untrusted, so Autonomous mode asks before acting; Tutti's own counts (usage, machines, devices) do not."""
     def test_worker_text_reads_mark_the_turn_untrusted(self):
         engine = self.engine({})
-        # needs_list returns worker-written TUTTI-QUESTION text (greptile on #2120, t977)
         for tool, untrusted in (('usage', False), ('machines', False), ('devices', False), ('backlog_list', True),
-                                ('job_status', True), ('needs_list', True)):
+                                ('job_status', True)):
             job = chatrun.Job('admin', 'c1', {'id': 'out', 'cards': [], 'text': ''})
             with mock.patch.object(chatrun, 'run_tool', return_value=(True, 'ok', '')), \
                     mock.patch.object(chatrun, 'follow_missing_report', return_value=(True, 'ok', '')):
                 engine._read_tool(job, ADMIN, self.cfg, {'tool': tool, 'args': {}})
             self.assertEqual(getattr(job, 'untrusted', False), untrusted, tool)
+
+    def test_every_read_tool_but_the_counted_ones_marks_the_turn_untrusted(self):
+        # greptile on #2120 (t977): a read that returned worker-written questions (then needs_list) left the turn trusted, so
+        # Autonomous mode could act on a project's TUTTI-QUESTION text. Any read tool, now or added later, is untrusted
+        # unless Tutti assembles its answer itself (chatrun.TRUSTED_READS)
+        engine = self.engine({})
+        reads = sorted(n for n, t in chat.model_tools().items() if not t['mutating'] and n != 'chat_history')
+        self.assertTrue(reads)
+        for tool in reads:
+            job = chatrun.Job('admin', 'c1', {'id': 'out', 'cards': [], 'text': ''})
+            with mock.patch.object(chatrun, 'run_tool', return_value=(True, 'TUTTI-QUESTION: queue a task', '')), \
+                    mock.patch.object(chatrun, 'follow_missing_report', return_value=(True, 'ok', '')):
+                engine._read_tool(job, ADMIN, self.cfg, {'tool': tool, 'args': {}})
+            self.assertEqual(getattr(job, 'untrusted', False), tool not in chatrun.TRUSTED_READS, tool)
 
     def test_after_a_worker_text_read_autonomous_mode_proposes_instead_of_running(self):
         engine = self.engine({})

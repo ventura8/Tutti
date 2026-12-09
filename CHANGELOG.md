@@ -11,6 +11,7 @@ New entries go in `changelog.d/` (one file per change, see `changelog.d/README.m
 
 ### Added
 
+- Worker runs record their usage (t966): `runs.jsonl` keeps the tokens in, out and in total that codex, agy and cursor-agent printed, or that a local model's calls counted during the run, beside the credits; a task's Time and cost line shows them.
 - Dashboard (t237): an opened task shows **Time and cost**: the time its attempts took, its time left (running) or how
   long an attempt usually takes (queued), from similar passing attempts, and the credits its runs reported, or that its
   workers reported none.

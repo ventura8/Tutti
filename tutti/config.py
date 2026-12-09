@@ -199,7 +199,12 @@ MACHINE_DEFAULTS = {'transport': 'ssh', 'root': 'tutti-wt', 'slots': 2, 'min_fre
 
 
 class ConfigError(Exception):
-    """The config file is missing or wrong; the message says which key and what to write instead."""
+    """The config file is missing or wrong; the message says which key and what to write instead. `reason` is a short code
+    for telemetry (the message itself may name paths, so only the code is recorded, t971)."""
+
+    def __init__(self, message, reason='invalid'):
+        super().__init__(message)
+        self.reason = reason
 
 
 def ollama_url(host, path):
@@ -298,7 +303,8 @@ def parse(text, path=PROJECT_NAME):
     try:
         import yaml
     except ImportError as e:
-        raise ConfigError('PyYAML is needed to read a YAML config: `pip install pyyaml`, or write tutti.config.json') from e
+        raise ConfigError('PyYAML is needed to read a YAML config: `pip install pyyaml`, or write tutti.config.json',
+                          'yaml_missing') from e
     return yaml.safe_load(text) or {}
 
 
@@ -355,7 +361,7 @@ def hosts_as_machines(raw):
         return raw
     if raw.get('machines'):
         raise ConfigError('the config has both hosts: and machines:: keep one (hosts: is the new name), moving the entries '
-                          'of the other into it')
+                          'of the other into it', 'hosts_and_machines')
     out = {k: v for k, v in raw.items() if k != 'hosts'}
     out['machines'] = raw['hosts']
     return out
@@ -364,7 +370,7 @@ def hosts_as_machines(raw):
 def normalise(raw):
     """Defaults filled in; every machine gets its name, the machine defaults and its own merged runner."""
     if not isinstance(raw, dict):
-        raise ConfigError('the config must be a mapping at the top level (hosts:, workers:, accounts:, ...)')
+        raise ConfigError('the config must be a mapping at the top level (hosts:, workers:, accounts:, ...)', 'not_mapping')
     raw = hosts_as_machines(raw)
     cfg = merge(DEFAULTS, raw)
     cfg['_ai_assist_file'] = dict(raw.get('ai_assist') or {}) if isinstance(raw.get('ai_assist'), dict) else {}   # as written
@@ -1086,7 +1092,7 @@ def load(path=None, start=None, env=None):
         dest = xdg_config_path(env)
         raise ConfigError(
             f'no config found here, in a parent folder or at {dest}: '
-            f'copy with `cp {EXAMPLE} {dest}` and edit it, or set TUTTI_CONFIG to its path')
+            f'copy with `cp {EXAMPLE} {dest}` and edit it, or set TUTTI_CONFIG to its path', 'not_found')
     with open(path, encoding='utf8') as f:
         raw = parse(f.read(), path)
     from . import controls  # the owner's switches from the dashboard, kept in the state folder
@@ -1098,7 +1104,7 @@ def load(path=None, start=None, env=None):
     cfg['raw_entries'] = {k: copy.deepcopy((raw or {}).get(k) or {}) for k in ('workers', 'accounts', 'machines')}
     errs = validate(cfg)
     if errs:
-        raise ConfigError(f'{path} has {len(errs)} problem(s):\n  - ' + '\n  - '.join(errs))
+        raise ConfigError(f'{path} has {len(errs)} problem(s):\n  - ' + '\n  - '.join(errs), 'invalid')
     for w in cfg['_warnings']:
         sys.stderr.write(f'tutti: warning: {path}: {w}\n')
     cfg['_path'] = os.path.abspath(path)

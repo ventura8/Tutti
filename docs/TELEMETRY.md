@@ -36,7 +36,9 @@ stored as `<other>`, so a task, a prompt or a path can never pass as a value.
   self-improvement (`selfimprove.analyse`, `merge`, `release`, `switch`), AI assist (`aiassist.analyse`, `tune`, `undo`, `switch`), the household (`user.<action>`,
   `household.init`, `household.join`, `household.sync`, `household.grant` (machines, slots granted, machines limited): the
   outcome and counts; a user only as `user`, 12 hex digits of
-  SHA-256 of a random id, never a name: docs/HOUSEHOLD.md), handled errors by exception type.
+  SHA-256 of a random id, never a name: docs/HOUSEHOLD.md), handled errors by exception type; a config error
+  also by its cause (`reason`: `not_found`, `yaml_missing`, `not_mapping`, `hosts_and_machines` or `invalid`), never its
+  message, which names paths.
 - **Dashboard**: which panel and which control was used (`usage` / `refresh-readings`): the card's heading id and the
   control's id, never its text or a value; script errors and unhandled rejections of the page.
 - **Crashes** (Python and the dashboard's script): the exception type, its message scrubbed (below), and the stack frames

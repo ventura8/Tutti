@@ -480,6 +480,19 @@ class Wrapper(Base):
         kinds = [e['kind'] for e in telemetry.read_events(telemetry._ctx['folder'])]
         self.assertIn('crash', kinds)
 
+    def test_a_config_error_records_its_cause_code_not_its_message(self):
+        # t971: 89 real ConfigErrors were recorded as a bare class name, so nobody could tell which file or cause
+        cfg_path = os.path.join(self.tmp.name, 'tutti.config.yaml')
+        with open(cfg_path, 'w', encoding='utf8') as f:
+            f.write('- a list, not a mapping\n')
+        rc = telemetrycmd.run(cli.main, ['--config', cfg_path, 'machines'], env=self.env)
+        self.assertEqual(rc, 1)
+        errs = [e for e in telemetry.read_events(telemetry._ctx['folder']) if e['kind'] == 'error']
+        self.assertEqual([(e['name'], e.get('reason')) for e in errs], [('ConfigError', 'not_mapping')])
+        self.assertNotIn(self.tmp.name, json.dumps(errs))
+        self.assertEqual(cli.error_reason(ValueError('x')), {})
+        self.assertEqual(config.ConfigError('m').reason, 'invalid')
+
     def test_a_broken_config_records_under_the_callers_home_never_the_real_one(self):
         # t334: this file's fake crashes landed in the owner's ~/.local/state/tutti and filed "tutti X fails" tasks
         _cfg, state = telemetrycmd.context('/nonexistent.yaml', self.env)

@@ -2740,6 +2740,12 @@ def parse(argv):
     return a
 
 
+def error_reason(e):
+    """A ConfigError's short cause code for telemetry (t971); other errors add nothing."""
+    reason = getattr(e, 'reason', None)
+    return {'reason': reason} if isinstance(e, config.ConfigError) and reason else {}
+
+
 def main(argv=None):
     real = argv is None
     argv = sys.argv[1:] if argv is None else argv
@@ -2767,7 +2773,7 @@ def main(argv=None):
             return failover_fenced_code()
         return a.fn(cfg, a)
     except (config.ConfigError, ship.ShipError, backlog.BacklogError, RuntimeError, ValueError) as e:
-        telemetry.record('error', type(e).__name__, command=a.cmd)
+        telemetry.record('error', type(e).__name__, command=a.cmd, **error_reason(e))
         say(str(e))
         return 1
     except FileNotFoundError as e:   # most often a program a command starts is not installed here (t459)

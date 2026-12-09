@@ -248,7 +248,9 @@ A queued task opens (click, or Enter or Space on its title; it stays open across
 (t237): id, repository, project, priority, size, source, status, when it was added, scope, check, who claimed it, the last
 worker, step, model and run, its branch and pull request, what *done* means, its last 10 attempts newest first (when,
 where, why it failed, who ran it, how long it took, its run and, behind **Log tail**, the last 12 lines of its log with
-colour codes removed), its last 8 notes, **Who runs it** (t245: the autopilot's own order for it now, first choice then the ranked backups it falls to on a failure, the steps it will not use again because they failed the same way twice, and why) and its **Dependencies** (what it depends on, its group, merges, who needs it; t243). They are read from `GET /api/task/<id>` when the row opens, not sent in every
+colour codes removed), its last 8 notes, **Time and cost** (t237: the time its attempts took, the time left for a running one or how long an attempt
+usually takes for a queued one, from at least 3 similar passing attempts (tutti/tasketa.py), and the credits its runs reported;
+cloud workers report no tokens per run, and it says so instead of a zero), **Who runs it** (t245: the autopilot's own order for it now, first choice then the ranked backups it falls to on a failure, the steps it will not use again because they failed the same way twice, and why) and its **Dependencies** (what it depends on, its group, merges, who needs it; t243). They are read from `GET /api/task/<id>` when the row opens, not sent in every
 state poll, with credentials replaced. A task under **Needs you** (needing a person, or to review) has **All details**,
 which opens the same view. **Board** (t243, above the list) opens to the queued tasks in **Blocked**, **Ready**
 and **Grouped** lanes, each with why it waits, what it depends on, what needs it and its group (`GET /api/board`). Each task on the Board opens to the same view too, and a queued test shard opens to its own fields (status, target,

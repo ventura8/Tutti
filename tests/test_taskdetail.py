@@ -3,10 +3,11 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
-from tutti import dashboard, taskdetail
+from tutti import dashboard, delegate, taskdetail
 
 TASK = {'id': 't7', 'repo': 'app', 'title': 'Fix the legend', 'size': 'M', 'source': 'mcp', 'status': 'queued', 'priority': 0,
         'added': 1794856046, 'scope': ['web/', 'docs/'], 'check': 'bash scripts/check.sh', 'worker': 'cursor', 'step': 'cursor',
@@ -89,6 +90,27 @@ class Detail(unittest.TestCase):
         self.assertEqual(r['order'], [])
         self.assertIn('cannot be worked out', r['why'])
 
+    def test_time_spent_time_left_and_credits_say_what_they_know(self):   # t237
+        done = [{'repo': 'app', 'size': 'M', 'attempts': [{'ok': True, 'step': 'codex', 'started': 0, 'at': 600}]} for _ in range(3)]
+        task = {'id': 't8', 'repo': 'app', 'size': 'M', 'status': 'running', 'step': 'codex', 'started': 1000,
+                'attempts': [{'ok': False, 'started': 0, 'at': 90, 'run': 'r1'}, {'ok': False, 'run': 'r2'}, 'junk']}
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {'project': {'state': d}}
+            with open(os.path.join(d, delegate.RUN_LOG), 'w', encoding='utf8') as f:
+                f.write('{"id": "r1", "credits": 2.5}\nnot json\n{"id": "r2", "credits": null}\n{"id": "x", "credits": 9}\n')
+            lines = taskdetail.effort(cfg, task, [*done, task], now=1200)['lines']
+        self.assertEqual(lines, ['90 s over 1 timed attempt', 'about 7 min left on codex (from 3 similar attempts)',
+                                 '2.5 credits over 1 of 2 runs (the others did not report any)'])
+        queued = {'id': 't9', 'repo': 'app', 'size': 'L', 'status': 'queued', 'attempts': []}
+        lines = taskdetail.effort({}, queued, [queued], now=0)['lines']
+        self.assertEqual(lines[0], 'no timed attempt yet')
+        self.assertIn('no estimate yet', lines[1])
+        self.assertEqual(lines[2], 'tokens and cost: its workers did not report any for its runs')
+        self.assertIn('usually takes 10 min', taskdetail._eta_text({**task, 'status': 'queued', 'prefer': 'codex'}, done, 0))
+        self.assertIn('longer than the usual', taskdetail._eta_text(task, done, 5000))
+        self.assertEqual(taskdetail._eta_text({**task, 'status': 'done'}, done, 0), '')
+        self.assertEqual(taskdetail._span(9000), '2.5 h')
+
     def test_the_route_answers_a_known_task_and_says_why_for_an_unknown_one(self):
         c = mock.Mock(cfg={})
         with mock.patch('tutti.backlog.load', return_value={'tasks': [TASK]}):
@@ -110,12 +132,13 @@ class Detail(unittest.TestCase):
                 "function text(n) { return typeof n === 'string' ? n : n ? "
                 "[(n.attrs || {}).text || '', ...(n.kids || []).map(text)].join(' ') : ''; }\n")
         d = {**taskdetail.detail(TASK), 'links': ['Depends on: t2 (queued)'],
-             'runners': {'order': ['codex', 'agy'], 'skipped': ['cursor'], 'why': 'a fresh task'}}
+             'runners': {'order': ['codex', 'agy'], 'skipped': ['cursor'], 'why': 'a fresh task'},
+             'effort': {'lines': ['90 s over 1 timed attempt']}}
         js = f'{stub}\n{src}\nconsole.log(JSON.stringify(taskDetailNodes({json.dumps(d)}).map(text).join(" ")));'
         out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
         for part in ('Id t7', 'Pull request', 'Done when', 'The legend fits a phone.', 'Attempts (15, newest first)', 'try 14',
                      'Notes (8 of 13, newest last)', 'Dependencies', 'Depends on: t2',
-                     'Who runs it', 'codex first, then agy', 'Not again: cursor', 'Log tail'):
+                     'Who runs it', 'codex first, then agy', 'Not again: cursor', 'Log tail', 'Time and cost', '90 s over'):
             self.assertIn(part, out)
 
 

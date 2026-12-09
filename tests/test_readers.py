@@ -484,7 +484,7 @@ class ReadersTest(unittest.TestCase):
                 self.cfg = cfg_of(self.tmp.name, {'agy-claude': account})
                 calls = []
 
-                def run(cmd, has=has_subcommand):
+                def run(cmd, has=has_subcommand, calls=calls):
                     calls.append(cmd)
                     if cmd[1] == 'usage':
                         return (AGY, None) if has else (None, 'agy usage --json exited 1: unknown command')

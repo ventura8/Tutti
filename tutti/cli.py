@@ -2770,8 +2770,30 @@ def main(argv=None):
         telemetry.record('error', type(e).__name__, command=a.cmd)
         say(str(e))
         return 1
+    except FileNotFoundError as e:   # most often a program a command starts is not installed here (t459)
+        telemetry.record('error', 'FileNotFoundError', command=a.cmd)
+        say(missing_file_line(a.cmd, e))
+        return 127 if started_program(e) else 1
     except KeyboardInterrupt:
         return 130
+
+
+def started_program(e):
+    """True when the error came from starting a program (subprocess's _execute_child), not from opening a file."""
+    tb = e.__traceback__
+    while tb and tb.tb_next:
+        tb = tb.tb_next
+    return bool(tb) and tb.tb_frame.f_code.co_name == '_execute_child'
+
+
+def missing_file_line(cmd, e):
+    """What happened, why and the fix, for a FileNotFoundError that reached the command line."""
+    name = e.filename or '(unnamed)'
+    if started_program(e):
+        return (f'tutti {cmd}: the program {name} was not found on this computer, so the command could not start it. '
+                f'Fix: install {name} or add its folder to PATH, then run the command again.')
+    return (f'tutti {cmd}: the file {name} does not exist, so the command stopped. Fix: check the path (in tutti.config.yaml '
+            'or the command line) or create the file, then run the command again.')
 
 
 def entry(argv=None):

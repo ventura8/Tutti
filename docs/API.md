@@ -52,6 +52,7 @@ Every `tutti` command uses the same codes:
 | 75 | This machine is not the active main machine now (docs/FAILOVER.md): a client tries the next one. |
 | 124 | `tutti wait`: the thing waited for did not appear within `--timeout`. |
 | 125 | `tutti wait`: the job looks stalled (`--stall`). |
+| 127 | A program the command starts is not installed here or not on PATH; stderr names it and the fix. |
 | 130 | Interrupted (Ctrl-C). |
 | other | `tutti test`, `tutti rsh` and `tutti run` return the exit code of the command or worker they ran. |
 

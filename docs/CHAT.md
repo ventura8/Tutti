@@ -284,6 +284,8 @@ Under the message box, as in a chat IDE, each starting at Auto:
 - A message's headings start at level 3 under the chat's title and never skip a level (t202).
 - Markdown is drawn safely: the text is parsed into a tree and drawn with DOM nodes and `textContent`, so no message ever
   becomes markup. Only `http`, `https` and `mailto` links are links. Code blocks have **Copy**.
+- Tables (t305): a pipe table (a header row, then a `|---|:-:|` row) is drawn as a real table with column headers and
+  alignment, scrolling sideways inside its own box when wide; pipes without that second row stay text.
 - Links and paths (t304): a bare `https://` address in a message is a link; a path on the host (`/home/…`, `~/…`, `./…`,
   two parts or more) is underlined and a click copies it (a browser cannot open the host's files).
 - Artifacts (t304): a code block in Markdown, HTML, SVG or JSON has **Preview**: Markdown drawn as above, JSON indented (or

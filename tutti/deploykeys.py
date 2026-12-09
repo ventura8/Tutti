@@ -15,7 +15,9 @@ def on_machine(machine, script, step):
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(f'{step} failed: check SSH connectivity and retry selfheal') from exc
     if result.returncode:
-        raise ValueError(f'{step} failed: check SSH, file permissions and installed git, flock and ssh-keygen')
+        said = ' '.join((result.stderr or '').split())[-300:]   # the machine's own words, e.g. 'ssh-keygen: command not found'
+        raise ValueError(f'{step} failed (exit {result.returncode}{": " + said if said else ""}): '
+                         'check SSH, file permissions and installed git, flock and ssh-keygen')
     return result.stdout.strip()
 
 

@@ -121,6 +121,21 @@ class BuildTest(Base):
         self.assertTrue(shards.prepare_due(dispatch.read_state(cfg)['projects']['Radio'], dispatch.suites(cfg)[0],
                                            NOW + 30 + shards.PREPARE_RETRY))
 
+    def test_a_failed_build_names_its_own_last_error_line(self):
+        # t450: 58 builds failed saying only 'exit 1'; the log held MSBuild's reason (a folder with no project file)
+        cfg = self.cfg({'prepare': {'run': 'dotnet build', 'where': 'pc'}})
+        self.tick(cfg, [device('tablet')])
+        b = dispatch.read_state(cfg)['projects']['Radio']['prepare']['e2e']
+        with open(b['log'], 'a', encoding='utf8') as f:
+            f.write('MSBUILD : error MSB1003: Specify a project or solution file.\n\n')
+        with open(b['rc'], 'w', encoding='utf8') as f:
+            f.write('1\n')
+        p = self.tick(cfg, [device('tablet')], now=NOW + 30)
+        self.assertIn('exit 1: MSBUILD : error MSB1003: Specify a project or solution file.', p['blocked']['device:tablet'])
+
+    def test_a_failed_build_with_an_empty_log_keeps_the_plain_reason(self):
+        self.assertEqual(shards.last_line(os.path.join(self.tmp.name, 'none.log')), '')
+
     def test_run_prepare_writes_the_exit_code(self):
         cfg = self.cfg({'prepare': {'run': 'exit 3'}})
         rc = os.path.join(self.tmp.name, 'b.rc')

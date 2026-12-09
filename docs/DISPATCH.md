@@ -118,7 +118,8 @@ shards:
 A suite can also say how to build and how to read its output:
 
 - `prepare: {run, where}`: the build, run once per commit before any shard of the suite (`tutti dispatch build`). Its shards
-  wait until it passes. A failed build holds them with its reason and is tried again after 30 minutes or on a new commit.
+  wait until it passes. A failed build holds them with its reason (the exit code and the last line of the build's own
+  log, e.g. the compiler's error) and is tried again after 30 minutes or on a new commit.
 - `verdict: {pass, fail, none}` (regexes): for a runner that always exits 0. The run fails when `fail` matches, or when
   `pass` never appears. A run whose filter matched no test (`0 tests match`, `No tests found`) fails in every
   suite, whatever its exit code (read in the last 30 lines, the summary): `none` replaces that pattern, `none: ''` turns it off.

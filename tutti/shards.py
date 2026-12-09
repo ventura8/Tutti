@@ -221,6 +221,13 @@ def start_prepare(cfg, p, s, folder, now, spawn=subprocess.Popen):
                                               'log': log, 'rc': rc}
 
 
+def last_line(log):
+    """': <the build log's last line>' (the build's own error, e.g. MSBuild's), or '' when the log has only its header (t450:
+    58 failed builds said only 'exit 1', so nobody saw the build pointed at a folder without a project file)."""
+    lines = [x.strip() for x in tail(log, 20) if x.strip() and not x.startswith('dispatch: ')]
+    return f': {lines[-1][:300]}' if lines else ''
+
+
 def collect_prepare(p, now, is_alive):
     """Ends finished or dead builds; returns lines for the events."""
     out = []
@@ -235,7 +242,7 @@ def collect_prepare(p, now, is_alive):
                 continue
             rc = None
         ok = rc == 0
-        why = 'built' if ok else ('the build died without a result' if rc is None else f'exit {rc}: see {b["log"]}')
+        why = 'built' if ok else ('the build died without a result' if rc is None else f'exit {rc}{last_line(b["log"])}: see {b["log"]}')
         b.update(status='passed' if ok else 'failed', why=why, at=now)
         out.append(f'build of {name}: {why}')
     return out

@@ -429,7 +429,12 @@ def advance(cfg, t, st, now, run=github.run, spawn=subprocess.Popen):
             t['status'], t['notes'] = 'queued', [*t.get('notes', []), f'Changes requested on {key}: read the review and fix them.']
             reviews.pop(key, None)   # the fix pushed onto this pull request is reviewed again before any merge
         return None
-    ready = ask_ready(cfg, t, pol, number, key, reviews, now, spawn)
+    return ready_then_merge(cfg, t, st, pol, number, key, pr, now, run, spawn)
+
+
+def ready_then_merge(cfg, t, st, pol, number, key, pr, now, run, spawn):
+    """After the gates passed: the ready-for-review ask, the Dependabot hold, then the squash merge."""
+    ready = ask_ready(cfg, t, pol, number, key, st['reviews'], now, spawn)
     if ready:
         return ready
     if not pr.get('headRefOid'):

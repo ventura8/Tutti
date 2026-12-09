@@ -39,7 +39,7 @@ class Detail(unittest.TestCase):
         lines = '\n'.join(f'line {i}' for i in range(30))
         a = {'at': 1794856700, 'started': 1794856100, 'step': 'codex', 'worker': 'codex', 'model': 'gpt-5', 'ok': False,
              'class': 'environment', 'run': '1796-2', 'why': 'check failed',
-             'tail': f'{lines}\n\x1b[31mtoken ghp_abcdefghijklmnop0123\x1b[0m\n'}
+             'tail': f'{lines}\n\x1b[38:2::255:0:0m\x1b[>4;1m\x1b[ q\x1b[31mtoken ghp_abcdefghijklmnop0123\x1b[0m\n'}
         got = taskdetail.attempts({'attempts': [a]})[0]
         self.assertEqual((got['who'], got['took'], got['run'], got['kind']), ('codex / gpt-5', '10 min', '1796-2', 'environment'))
         tail = got['tail'].splitlines()

@@ -9,7 +9,7 @@ from . import scrub
 
 NOTES, ATTEMPTS, CUT = 8, 10, 400
 TAIL_LINES, TAIL_LINE = 12, 200   # an attempt's log tail: its last lines, each cut
-ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z#]|\x1b\][^\x07]*\x07')
+ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07')   # CSI (any parameter, intermediate, final byte), OSC
 
 
 def _when(ts):

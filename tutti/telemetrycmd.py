@@ -73,7 +73,16 @@ def context(path, env=None):
         cfg = config.load(path, env=env)
         return cfg, config.state_dir(cfg)
     except Exception:   # a broken config is the command's to report; telemetry falls back to the default folder
-        return None, config.expand(config.DEFAULTS['project']['state'])
+        return None, fallback_state(env)
+
+
+def fallback_state(env=None):
+    """The default state folder under the given environment's HOME: a test or a caller with its own HOME never writes into
+    the real ~/.local/state/tutti (a test's fake crashes there filed 'tutti X fails' tasks, t334)."""
+    env = os.environ if env is None else env
+    rel = config.DEFAULTS['project']['state']
+    home = env.get('HOME')
+    return os.path.abspath(os.path.join(home, rel[2:])) if home and rel.startswith('~/') else config.expand(rel)
 
 
 def should_ask(folder, command, env=None, stdin=None, stdout=None):

@@ -78,7 +78,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = os.path.join(self.tmp.name, 'state')
-        self.env = {'XDG_CONFIG_HOME': os.path.join(self.tmp.name, 'xdg')}
+        self.env = {'XDG_CONFIG_HOME': os.path.join(self.tmp.name, 'xdg'), 'HOME': os.path.join(self.tmp.name, 'home')}
         # hermetic: a real DSN or opt-in on this machine (~/.config/tutti/telemetry.env, $TUTTI_SENTRY_DSN) is never read,
         # so no test can send to a real Sentry or fail because of one; every call gets self.env, never {} (which falls back
         # to the real ~/.config)
@@ -479,6 +479,12 @@ class Wrapper(Base):
             telemetrycmd.run(boom, ['--config', '/nonexistent.yaml', 'backlog', 'add', 'r', 'title'], env=self.env)
         kinds = [e['kind'] for e in telemetry.read_events(telemetry._ctx['folder'])]
         self.assertIn('crash', kinds)
+
+    def test_a_broken_config_records_under_the_callers_home_never_the_real_one(self):
+        # t334: this file's fake crashes landed in the owner's ~/.local/state/tutti and filed "tutti X fails" tasks
+        _cfg, state = telemetrycmd.context('/nonexistent.yaml', self.env)
+        self.assertEqual(state, os.path.join(self.tmp.name, 'home', '.local', 'state', 'tutti'))
+        self.assertEqual(telemetrycmd.fallback_state({}), config.expand(config.DEFAULTS['project']['state']))
 
     def test_subcommand_and_action_come_from_the_parser(self):
         p = cli.parser()

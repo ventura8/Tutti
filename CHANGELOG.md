@@ -25,6 +25,10 @@
 
 ### Added
 
+- `tutti tui` follows the desktop's accent colour (GNOME, KDE, macOS, Windows; `TUTTI_ACCENT` overrides) for its title
+  and views line, made readable (WCAG AA) on the terminal's background, with GNOME blue as the fallback; a pty-driven test
+  runs the real TUI at 80x24 (t202).
+
 - Slack and Discord also get the Needs attention items that ask for action, each once while it lasts (t954, docs/NEEDS.md).
 - Dashboard: a small read-only **Workers** strip below the At a glance tiles shows, per worker kind (Claude subagents
   not included), how many delegated runs are running, queued, and finished in the last hour with their exit codes (`rc`),

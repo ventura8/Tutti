@@ -48,6 +48,7 @@ def colours_on(env=None):
 
 
 ROLES = {'ok': 1, 'warn': 2, 'bad': 3}
+ACCENT = 4   # the title and the views line follow the desktop's accent colour (tutti/accent.py, t202)
 
 
 def start_colours(curses):
@@ -57,6 +58,11 @@ def start_colours(curses):
     curses.use_default_colors()
     for i, c in enumerate((curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_RED), start=1):
         curses.init_pair(i, c, -1)
+    try:
+        from . import accent
+        curses.init_pair(ACCENT, accent.terminal_colour(curses.COLORS), -1)
+    except (curses.error, ValueError):   # an odd terminal keeps the default colour for the title; the TUI still runs
+        curses.init_pair(ACCENT, -1, -1)
     return True
 
 
@@ -65,7 +71,7 @@ def draw(curses, stdscr, view, state, ui, colour):
     stdscr.erase()
     for y, line in enumerate(tui.render(view, state, w - 1, h, ui)):
         role = tui.role_of(line) if colour and y > 2 else None
-        attr = curses.color_pair(ROLES[role]) if role in ROLES else 0
+        attr = curses.color_pair(ROLES[role]) if role in ROLES else curses.color_pair(ACCENT) if colour and y < 2 else 0
         stdscr.addnstr(y, 0, line, w - 1, attr | (curses.A_BOLD if y == 0 else 0))
     stdscr.refresh()
 

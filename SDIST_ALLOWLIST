@@ -269,6 +269,7 @@ tests/test_slotcpus.py
 tests/test_strangers.py
 tests/test_subagents.py
 tests/test_sw_js.py
+tests/test_tagline.py
 tests/test_taskdeps.py
 tests/test_taskdetail.py
 tests/test_tasketa.py

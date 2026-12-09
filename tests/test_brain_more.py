@@ -107,5 +107,23 @@ class Drafting(unittest.TestCase):
         self.assertIn('s1 Sentry report', ev[0])
 
 
+    def test_a_model_that_raises_counts_as_one_try_and_the_round_goes_on(self):
+        # t892: an AttributeError inside one report's model call crashed the whole round, every round
+        self.report()
+
+        def ask(c, p, purpose):
+            raise AttributeError("'NoneType' object has no attribute 'strip'")
+        self.assertEqual(triage.draft_missing(self.cfg, ask=ask), [])
+        self.assertEqual(scouts.load(self.cfg)['requests'][0]['draft_tries'], 1)   # retried next round
+        drafted = 'TUTTI-TASK: guard the parser || sentry: ABC-1'
+        self.assertEqual(len(triage.draft_missing(self.cfg, ask=lambda c, p, purpose: (drafted, 'pc-local'))), 1)
+
+    def test_malformed_requests_are_skipped(self):
+        with scouts.locked(self.cfg) as data:
+            data['requests'] += ['junk', {'id': 'b1', 'answer': ['x'], 'fed': {'why': 'no TUTTI-TASK line'}},
+                                 {'id': 'b2', 'answer': 'x', 'draft_tries': 'many', 'fed': {'why': 'no TUTTI-TASK line'}}]
+        self.assertEqual(triage.draft_missing(self.cfg, ask=lambda *a: 1 / 0), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -25,6 +25,11 @@ Configured under `workers:` with `kind: cli` and a command list; `{prompt}` is r
 CLI's own permission refusals: a headless CLI that denies a tool call still exits 0, so `tutti run --repo` scans its
 output and `{log}` for this pattern and reports every hit as DENIED. All three run headless with stdin closed.
 
+**Time limit.** `max_minutes:` (default 90; `0` turns it off) is a hard wall-clock limit on one run of the worker. Past it
+Tutti stops the CLI and everything it started (SIGTERM to its process group, SIGKILL 10 s later), the run exits 124 with
+the line `tutti: the worker ran past its time limit`, `runs.jsonl` records `"reason": "timeout"`, and the autopilot counts
+the attempt as failed (`the worker ran out of time`, reason code `timeout`), so a hung run stops holding its agent and quota.
+
 - **Cursor**: `cursor-agent -p "<brief>" --trust --force --output-format text` (`--force`: commands run without a prompt
   unless explicitly denied; `--mode ask` for a read-only pass).
 - **OpenAI Codex CLI (ChatGPT Pro / Plus account)**: `codex exec --skip-git-repo-check --approve-for-me "<brief>"`.

@@ -194,6 +194,38 @@ class AutocompactTest(unittest.TestCase):
             rc, lines = workers.run(cfg, 'w', 'task', cwd=d, out=io.StringIO())
             self.assertEqual(rc, workers.COMPACT_RC)
             self.assertNotIn('never', lines)
+    def test_a_run_past_max_minutes_is_stopped_with_its_children_and_fails_as_a_timeout(self):
+        """t934: one run held its agent for 94 minutes. A run past workers.<n>.max_minutes is stopped (its process group,
+        a child included), exits TIMEOUT_RC, logs reason timeout and reads to the autopilot as a failed timed-out attempt."""
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, 'w.sh')
+            with open(script, 'w', encoding='utf8') as f:
+                f.write(f'echo working; (sleep 30; touch {d}/child-survived) & sleep 30; echo never\n')
+            cfg = {**self.cfg, 'workers': {'w': {'kind': 'cli', 'command': ['bash', script, '{prompt}'], 'max_minutes': 0.02}}}
+            out = io.StringIO()
+            started = time.monotonic()
+            rc, lines = workers.run(cfg, 'w', 'task', cwd=d, out=out)
+            self.assertLess(time.monotonic() - started, 15)
+            self.assertEqual(rc, workers.TIMEOUT_RC)
+            self.assertNotIn('never', lines)
+            self.assertIn('workers.w.max_minutes', lines[-1])
+            self.assertFalse(os.path.exists(os.path.join(d, 'child-survived')))
+            entry = delegate.log_run(cfg, 'w', 'acc', rc, '1-x', lines)
+            self.assertEqual(entry['reason'], 'timeout')
+        from tutti import autopilot
+        self.assertEqual(autopilot.worker_words(rc, '\n'.join(lines)), 'the worker ran out of time')
+        self.assertTrue(delegate.outcome({'worker_rc': rc, 'denied': [], 'changed': []}).startswith('FAILED: the worker ran past'))
+
+    def test_a_run_inside_its_limit_or_without_one_is_not_stopped(self):
+        with tempfile.TemporaryDirectory() as d:
+            for limit in (5, 0, 'junk'):
+                cfg = {**self.cfg, 'workers': {'w': {'kind': 'cli', 'command': ['bash', '-c', 'echo ok', '{prompt}'],
+                                                     'max_minutes': limit}}}
+                rc, lines = workers.run(cfg, 'w', 'task', cwd=d, out=io.StringIO())
+                self.assertEqual((rc, lines), (0, ['ok']))
+                self.assertNotIn('reason', delegate.log_run(cfg, 'w', 'acc', rc, '1-x', lines))
+        self.assertEqual(workers.max_minutes({}), workers.MAX_MINUTES)
+
     def test_a_missing_worker_program_or_folder_is_said_not_a_crash(self):
         """t431: FileNotFoundError from Popen (158 crashes in _execute_child) becomes exit 127 and a plain line."""
         with tempfile.TemporaryDirectory() as d:

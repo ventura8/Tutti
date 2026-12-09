@@ -222,7 +222,7 @@ not a coordinator.
 
 ## The MCP server
 
-`tutti mcp` speaks MCP (protocol `2025-06-18`): newline-delimited JSON-RPC 2.0 over stdio, or `tutti mcp --http [PORT]`
+`tutti mcp` speaks MCP (protocol `2025-06-18`): newline-delimited JSON-RPC 2.0 over stdio (a client that closes the pipe ends the server with 0, not a crash), or `tutti mcp --http [PORT]`
 for `POST` to `/mcp` on `127.0.0.1:4779` (`mcp.http_port`, `mcp.bind`: loopback, LAN or VPN addresses only; a public address or a
 wildcard is refused with exit 2). Over HTTP every request needs `Authorization: Bearer <token>`, the token in
 `<state>/mcp-token` (mode 600, made on first use); a request whose `Origin` is another site gets 403. `tutti connect`

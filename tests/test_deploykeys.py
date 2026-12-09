@@ -11,7 +11,9 @@ from tutti import config, deploykeys
 FAKE_KEYGEN = '''#!/bin/sh
 # a stand-in for ssh-keygen: the test must not depend on the host having openssh-client (a check image may lack it)
 while [ $# -gt 1 ]; do [ "$1" = -f ] && f=$2; shift; done
-if [ -e "$f" ]; then cat "$f"; else printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI%s tutti\\n' "$(date +%N | sha256sum | tr -dc A-Za-z0-9 | head -c 43)" > "$f"; fi
+[ -e "$f" ] && exec cat "$f"
+key=$(date +%N | sha256sum | tr -dc A-Za-z0-9 | head -c 43)
+printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI%s tutti\\n' "$key" > "$f"
 '''
 
 
@@ -59,7 +61,8 @@ class RepositoryKeys(unittest.TestCase):
 
     def test_a_failing_tool_is_named_in_the_error(self):
         failed = subprocess.CompletedProcess([], 127, '', 'bash: line 9: ssh-keygen: command not found\n')
-        with patch.object(deploykeys.remote, 'sh', return_value=failed), self.assertRaisesRegex(ValueError, r'exit 127: .*ssh-keygen: command not found'):
+        with patch.object(deploykeys.remote, 'sh', return_value=failed), \
+                self.assertRaisesRegex(ValueError, r'exit 127: .*ssh-keygen: command not found'):
             deploykeys.public_key({'transport': 'local'}, 'tutti-deploy-test')
 
     def test_writable_key_requires_owner_action(self):

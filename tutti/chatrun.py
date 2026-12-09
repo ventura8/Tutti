@@ -31,6 +31,10 @@ BUILTIN = 'Tutti (built-in, from the dashboard\'s state)'
 _ENGINE_INIT_LOCK = threading.Lock()
 
 
+# read tools whose answers Tutti assembles itself (counts and states, no worker-written text); every other read marks the
+# turn untrusted
+TRUSTED_READS = frozenset({'usage', 'machines', 'devices'})
+
 def limit_hit(text):
     """True when a CLI answer is a usage-limit message (must not be shown as Chat's answer; t388)."""
     return any(p.search(text or '') for p in readers.LIMITS)
@@ -1106,6 +1110,10 @@ class Engine:
                                'retention': 'full conversation retained; this page is bounded for the model'})
         if call['tool'] == 'job_status' and user.get('role') != 'admin':
             return 'refused: job reports and logs are for admins; ask an admin to check the run'
+        if call['tool'] not in TRUSTED_READS:
+            # job reports, logs, task notes and Tutti's questions hold text a worker or a project wrote: after reading it,
+            # Autonomous mode asks before acting, so that text cannot start work by itself (t937, greptile on #2120)
+            job.untrusted = True
         result = run_tool(cfg, call, self.runner)
         _ok, text, _ = follow_missing_report(cfg, call, job, result, self.runner)
         return text if len(text) <= 3000 else '(the start is cut)\n' + text[-3000:]

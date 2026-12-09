@@ -265,7 +265,9 @@ Under the message box, as in a chat IDE, each starting at Auto:
   what the Dashboard tab shows them (projects, jobs' lines, machines); files and job logs are for admins.
   Mentioned content and attachments reach the model fenced as data, never instructions, and an answer that read any
   (an attachment on any message of the history the model sees, not only the last) asks
-  before acting even in Autonomous mode, so a line in a log can never start work by itself.
+  before acting even in Autonomous mode, so a line in a log can never start work by itself. The same holds when the model
+  itself reads a job's report or log, the task list or Tutti's questions (text a worker or a project wrote, t937); only
+  Tutti's own counts (`usage`, `machines`, `devices`) keep Autonomous mode acting at once.
 - **Attachments**: text and logs (32 KB each) and images (PNG, JPEG, WebP, GIF, 1 MB each), 3 a message; paste a screenshot
   or a long log (over 4,000 characters) and it is attached. A local model given `workers.<n>.vision: true` sees images; the
   others (and every CLI agent) are told one is attached. Images are kept in their own files beside the user's chats

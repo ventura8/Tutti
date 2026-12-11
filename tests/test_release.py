@@ -196,19 +196,36 @@ class LeaseTest(Base):
         self.assertFalse(os.path.exists(self.claim()))
 
     def test_two_requesters_at_once_get_one_lease(self):
-        self.fast()
         out = {}
-        threads = [threading.Thread(target=lambda w=w: out.__setitem__(w, self.bash(prep.lease_script(self.d, self.claim(w), 60, w))))
-                   for w in ('a', 'b')]
+        ready = threading.Barrier(2, timeout=5)
+
+        def claim(who):
+            script = prep.lease_script(self.d, self.claim(who), 60, who)
+            ready.wait()
+            out[who] = self.bash(script)
+
+        threads = [threading.Thread(target=claim, args=(who,)) for who in ('a.b', 'axb')]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
-        self.assertEqual(sorted(r.returncode for r in out.values()), [0, 3])
-        for w in ('a', 'b'):
-            if os.path.exists(self.claim(w)):
-                os.remove(self.claim(w))
-        self.bash(prep.release_script(self.d))
+        try:
+            self.assertEqual(sorted(r.returncode for r in out.values()), [0, 3], out)
+            winner = next(who for who, result in out.items() if result.returncode == 0)
+            self.assertEqual(os.listdir(os.path.dirname(self.claim(winner))), [f'claim-{winner}'])
+        finally:
+            for who in ('a.b', 'axb'):
+                if os.path.exists(self.claim(who)):
+                    os.remove(self.claim(who))
+            self.bash(prep.release_script(self.d))
+
+    def test_claim_write_failure_does_not_report_success_or_keep_the_lock(self):
+        os.makedirs(self.claim())
+        result = self.bash(prep.lease_script(self.d, self.claim(), 60, 'roradio'))
+        self.assertEqual(result.returncode, 4)
+        self.assertIn('lease could not be saved', result.stdout)
+        self.assertNotIn('leased to', result.stdout)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.claim()), '..', 'lease.lock')))
 
 
 class PersonTest(Base):

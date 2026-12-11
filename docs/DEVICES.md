@@ -114,6 +114,7 @@ more) if the requester never releases it: the loop then puts the device's own se
 its config are on the requester's computer, one command does all four steps:
 `tutti devices lease googletv --who roradio -- <command ...>` (ANDROID_SERIAL set to the address). It stops with the
 reason, and releases the claim, when the device's wireless address is not found or `adb connect` fails.
+A claim that cannot be saved exits 4 and releases the acquisition lock so the requester can fix write access and retry.
 
 ## Other tools that use the same devices
 

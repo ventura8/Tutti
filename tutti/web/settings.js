@@ -100,6 +100,17 @@ async function restartDashboard(button) {
 
 // ---- controls
 
+function routingOrderButtons(row, items, item, index) {
+    if (!['routing.workers', 'autopilot.ladder'].includes(row.key)) return [];
+    return [[-1, 'up', '↑'], [1, 'down', '↓']].map(([delta, direction, arrow]) =>
+        h('button', { class: 'btn btn--text', type: 'button', 'aria-label': `Move ${item} ${direction}`,
+            disabled: !items[index + delta], onclick: () => {
+                const next = [...items];
+                [next[index], next[index + delta]] = [next[index + delta], next[index]];
+                void saveSetting(row, { value: next });
+            } }, arrow));
+}
+
 function listEditor(row, id) {
     const items = [...(effective(row) || [])];
     const listId = `${id}-choices`;
@@ -120,6 +131,7 @@ function listEditor(row, id) {
     return h('div', { class: 'setting__list' },
         h('ul', { class: 'setting__items', 'aria-label': `${row.label}: in order` }, ...items.map((v, i) => h('li', { class: 'setting__item' },
             h('span', { text: v }),
+            ...routingOrderButtons(row, items, v, i),
             h('button', { class: 'btn btn--text', type: 'button', 'aria-label': `Remove ${v}`,
                 onclick: () => saveSetting(row, { value: items.filter((_, j) => j !== i) }) }, '×')))),
         h('span', { class: 'setting__add' }, input, h('button', { class: 'btn btn--tonal', type: 'button', onclick: add }, 'Add')),
@@ -363,10 +375,11 @@ function goTo(target) {
 async function showView() {
     const hash = location.hash || '';
     // the views by hash: #settings, #users (users.js), #dashboard; anything else is the Chat (chat.js), the default
-    const view = hash.startsWith('#settings') ? 'settings' : hash.startsWith('#dashboard') ? 'dashboard' : hash.startsWith('#users') && document.body.dataset.role === 'admin' ? 'users' : 'chat';
+    const view = chatView();
     const settings = view === 'settings';
     document.getElementById('dashboard-view').hidden = view !== 'dashboard';
     document.getElementById('settings-view').hidden = !settings;
+    document.getElementById('agents-view').hidden = view !== 'agents';
     for (const a of document.querySelectorAll('[data-view]')) {
         if (a.dataset.view === view) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');

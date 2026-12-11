@@ -293,16 +293,17 @@ def external_wrap(found, command, who='tutti'):
     take = f'for f in {files}; do printf "%s %s\\n" {shlex.quote(who)} "$(date -Iseconds)" > "$f"; done && ' if have else ''
     users = ' '.join(f'{prep.users_path(d)}/run-$$' for d in found)
     register = ''.join(f'mkdir -p {prep.users_path(d)} && ' for d in found) + f'touch {users} && '
-    refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
-    awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in found)
-    # each background loop and its waiting `sleep` child: a loop killed alone left its sleep behind for a minute
-    # the loop first (else it goes on to its next key), then the children it had: listed before, by exact pid
-    stop = 'for j in $(jobs -p); do c=$(pgrep -P "$j"); kill "$j" 2>/dev/null; [ -n "$c" ] && kill $c 2>/dev/null; done'
+    remember = 'helpers="$helpers $!"; '
+    refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; {remember}' if have else ''
+    awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; {remember}' for d in found)
+    # Each helper has its own process group. A child scan can miss a newly started getevent or sleep.
+    stop = ('for j in $helpers; do kill -TERM -- "-$j" 2>/dev/null; done; '
+            'for j in $helpers; do wait "$j" 2>/dev/null; done')
     release = '; '.join(x for x in (stop, f'rm -f {users}', f'rm -f {files}' if have else '',
                                      *(prep.release_script(d, p, stale) for d, (p, stale) in zip(found, locks, strict=True))) if x)
     setup = prep.scripts(found)[0]
     wake = '; '.join(prep.unlock(d) for d in found)
-    watch = ''.join(prep.person_watch(d) for d in found)
+    watch = ''.join(prep.person_watch(d) + remember for d in found)
     used = ' || '.join(prep.person_recent(d) for d in found)
     # a person picks the device up: the run ends cleanly and its shard is queued again (shards.PERSON), nothing undone
     guard = (f'while kill -0 $cmd 2>/dev/null; do if {used}; then echo "{PERSON_LINE}"; kill -TERM -- -$cmd 2>/dev/null; '
@@ -312,7 +313,8 @@ def external_wrap(found, command, who='tutti'):
     if refused:   # the run's own command line names a command its device class forbids: it never starts
         return f'echo {shlex.quote(refused)}; exit 5'
     command = devclass.export(found) + command
-    return (f'{waits}{take}{register}trap {shlex.quote(release)} EXIT && {setup + "; " if setup else ""}{wake}; {watch}{awake}'
+    return (f'{waits}{take}{register}trap {shlex.quote(release)} EXIT && {setup + "; " if setup else ""}{wake}; '
+            f'helpers=; set -m; {watch}{awake}set +m; '
             f'echo \'tutti: device ready\'; setsid bash -c {shlex.quote(command)} & cmd=$!; {guard}wait $cmd; exit $?')
 
 

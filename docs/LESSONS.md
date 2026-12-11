@@ -2,6 +2,18 @@
 
 Each entry: what happened, why, and the rule it left behind. Add a lesson in the same change that fixes its cause.
 
+## Device session helpers outlived their session
+
+The test runner found a live `getevent` timeout after the device session had exited. The session scanned each helper's
+children before stopping the helper, which could start its next command between those steps. Put each session helper
+in its own process group and stop the group on exit so cleanup covers its adb and sleep processes.
+
+## Concurrent device claims both reported success
+
+The lease check failed when both requesters appeared to win. Clear expired claims while holding the same lock used to
+check and write claims. Match the requester's filename literally and check that the claim write succeeds before reporting
+success.
+
 ## Untrusted text reached a command by a side door (security audit, 2026-11)
 
 **What happened.** After a scout's `check:` stopped being run, the audit (docs/SECURITY-AUDIT-2026-11.md) found siblings:

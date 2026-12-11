@@ -148,8 +148,9 @@ def saved_path(device):
     return remote.home_path(f'~/.tutti/prep/{device["name"]}.saved')
 
 
-def _adb(device):
-    return f'timeout 20 {shlex.quote(device.get("adb") or "adb")} -s {shlex.quote(str(device["serial"]))} shell'
+def _adb(device, seconds=20, foreground=False):
+    option = ' --foreground' if foreground else ''
+    return f'timeout{option} {seconds} {shlex.quote(device.get("adb") or "adb")} -s {shlex.quote(str(device["serial"]))} shell'
 
 
 def _reconnect(device):
@@ -289,7 +290,7 @@ def lease_script(device, claim, minutes, who):
             f'{{ {person_recent(device)} || [ $k = 0 ]; }} || {_adb(device)} input keyevent KEYCODE_UNKNOWN > /dev/null 2>&1; '
             f'sleep {KEEP_AWAKE_SECONDS}; done')
     # a person's touch noticed while the lease's loop lives (it ends with the loop's pid file): Tutti then sends no key
-    watch = (f'while [ -e {pid} ]; do if {_adb(device).replace("timeout 20 ", "timeout 30 ")} getevent -qc 1 2>/dev/null | grep -q .; '
+    watch = (f'while [ -e {pid} ]; do if {_adb(device, 30)} getevent -qc 1 2>/dev/null | grep -q .; '
              f'then mkdir -p "$(dirname {person_path(device)})"; date +%s > {person_path(device)}; sleep 1; fi; done')
     tag = q(f'{procs.MARK}=claim:{device["name"]}')   # the reaper's marker (tutti/procs.py)
     awake = (f'if ! kill -0 "$(cat {pid} 2>/dev/null)" 2>/dev/null; then nohup env {tag} bash -c {q(loop)} > /dev/null 2>&1 & '
@@ -297,10 +298,12 @@ def lease_script(device, claim, minutes, who):
     take = (f'find {lock} -maxdepth 0 -mmin +1 -exec rmdir {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
             f'until mkdir {lock} 2>/dev/null; do n=$((n + 1)); if [ $n -gt 100 ]; then '
             f'echo "tutti: "{name}" is being claimed by someone else right now: try again in a minute"; exit 3; fi; sleep 0.1; done; ')
-    return (f'{release_script(device)} > /dev/null; '   # left-behind runs and lapsed leases are cleared first
-            f'mkdir -p {u}; {take}others=$(ls -A {u} | grep -vx "$(basename {claim})" | tr "\\n" " "); '
+    return (f'mkdir -p {u}; {take}{release_script(device)} > /dev/null; '   # purge expired claims under the lock
+            f'others=$(ls -A {u} | grep -Fvx -- "$(basename {claim})" | tr "\\n" " "); '
             f'if [ -n "$others" ]; then rmdir {lock}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
-            f'echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; rmdir {lock}; '
+            f'if ! echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; then rmdir {lock}; '
+            f'echo "tutti: "{name}" lease could not be saved: check write access to the device users folder and retry"; exit 4; fi; '
+            f'rmdir {lock}; '
             f'{prep_script(device) or ":"}; {unlock(device)}; {awake}'
             f'{addr}echo SERIAL={q(str(device["serial"]))}; echo "tutti: "{name}" leased to "{q(str(who))}" for {int(minutes)} min"')
 
@@ -322,8 +325,8 @@ def person_watch(device):
     """A background loop that notices a person: `getevent` sees only physical touches and keys (the test's own taps and
     Tutti's keep-awake key are injected and never reach it), and each one writes its time to person_path."""
     p = person_path(device)
-    one = f'{_adb(device).replace("timeout 20 ", "timeout 30 ")} getevent -qc 1 2>/dev/null | grep -q .'
-    loop = f'while :; do if {one}; then date +%s > {p}; sleep 1; fi; done'
+    one = f'{_adb(device, 30, foreground=True)} getevent -qc 1 2>/dev/null | grep -q .'
+    loop = f'while :; do if {one}; then date +%s > {p}; fi; sleep 1; done'
     return f'mkdir -p "$(dirname {p})"; {{ {loop} & }}; '
 
 
@@ -333,18 +336,19 @@ def person_recent(device):
     return f'{{ [ -e {p} ] && [ $(( $(date +%s) - $(cat {p} 2>/dev/null || echo 0) )) -lt {idle_seconds(device)} ]; }}'
 
 
-def not_tv(device):
+def not_tv(device, foreground=False):
     """A shell test: true only when the device says it is not a TV (an answer of `false`; no answer counts as a TV).
     A TV stays on through its prep (stay_on, no screensaver),
     and a key sent before an app has a focused window makes Google TV raise an input ANR and kill it (a project's runs, 2026-11-16)."""
-    return f'[ "$({_adb(device)} pm has-feature android.software.leanback 2>/dev/null | tr -d "\\r")" = false ]'
+    return f'[ "$({_adb(device, foreground=foreground)} pm has-feature android.software.leanback 2>/dev/null | tr -d "\\r")" = false ]'
 
 
 def keep_awake(device):
     """The keep-awake loop of a run (backgrounded by the caller): a harmless key every 15 s while the run lasts."""
     # no key while a person uses it: Tutti stops sending input and leaves the device alone
-    return (f'{not_tv(device)} && k=1 || k=0; while :; do '
-            f'{{ {person_recent(device)} || [ $k = 0 ]; }} || {_adb(device)} input keyevent KEYCODE_UNKNOWN > /dev/null 2>&1; '
+    adb = _adb(device, foreground=True)
+    return (f'{not_tv(device, foreground=True)} && k=1 || k=0; while :; do '
+            f'{{ {person_recent(device)} || [ $k = 0 ]; }} || {adb} input keyevent KEYCODE_UNKNOWN > /dev/null 2>&1; '
             f'sleep {KEEP_AWAKE_SECONDS}; done')
 
 

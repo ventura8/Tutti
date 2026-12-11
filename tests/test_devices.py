@@ -2,12 +2,14 @@
 script against a fake adb, routing of a Termux machine, and `tutti test --device` holding the device lock over the `local`
 transport. No real phone: every adb answer comes from a fake on PATH."""
 import os
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 
 from tutti import config, devices, remote, routing
@@ -295,6 +297,28 @@ class DeviceRunTest(unittest.TestCase):
             self.assertEqual(f.read().split(), ['machine:here', 'device:pixel'])
         with open(os.path.join(folder, logs[0])) as f:
             self.assertIn('serial=R58', f.read())
+
+    def test_device_session_stops_a_blocked_touch_watcher_on_success_and_failure(self):
+        from tutti import procs
+        marker = os.path.join(self.tmp.name, 'watch.pid')
+        adb = os.path.join(self.tmp.name, 'bin', 'adb')
+        with open(adb, 'a', encoding='utf8') as f:
+            f.write(f'if [ "$*" = "getevent -qc 1" ]; then echo $$ > {shlex.quote(marker)}; exec sleep 30; fi\n')
+        device = {'name': 'pixel', 'serial': 'R58', 'adb': adb, 'prep_defaults': False}
+        for expected in (0, 4):
+            with self.subTest(exit_code=expected):
+                command = f'until [ -s {shlex.quote(marker)} ]; do sleep 0.02; done; exit {expected}'
+                env = {**self.env, 'HOME': self.tmp.name}
+                result = subprocess.run(['bash', '-c', devices.external_wrap([device], command)],
+                                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                with open(marker, encoding='utf8') as f:
+                    pid = int(f.read())
+                deadline = time.monotonic() + 1
+                while (watcher := procs.info(pid)) and watcher['argv'] and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertFalse(watcher and watcher['argv'], watcher and watcher['argv'])
+                os.unlink(marker)
 
     def test_a_second_run_waits_for_the_device_lock(self):
         import fcntl

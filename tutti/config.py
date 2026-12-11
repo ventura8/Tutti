@@ -322,6 +322,11 @@ def opt_out(cfg):
         out = {'name': n, 'kind': kind, 'costs_money': bool(e.get('costs_money'))}
         return {**out, 'paused': e['paused']} if e.get('paused') else out
     cfg['off'] = [entry('worker', n, 'workers') for n in off_workers] + [entry('account', n, 'accounts') for n in off_accounts]
+    card_keys = ('kind', 'model', 'machine', 'worker', 'roles', 'capabilities', 'limits', 'limits_display', 'learned', 'benchmarks')
+    cfg['_off_agent_entries'] = {
+        kind: {n: {k: v for k, v in (cfg[section][n] or {}).items() if k in card_keys} for n in names}
+        for kind, section, names in (('worker', 'workers', off_workers), ('account', 'accounts', off_accounts))
+    }
     cfg['disabled_accounts'], cfg['disabled_workers'] = off_accounts, off_workers
     cfg['accounts'] = {n: a for n, a in cfg['accounts'].items() if n not in off_accounts}
     cfg['workers'] = {n: w for n, w in cfg['workers'].items() if n not in off_workers}

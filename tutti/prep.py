@@ -297,10 +297,14 @@ def lease_script(device, claim, minutes, who):
     take = (f'find {lock} -maxdepth 0 -mmin +1 -exec rmdir {{}} \\; 2>/dev/null; n=0; '   # a lock left by a killed claim
             f'until mkdir {lock} 2>/dev/null; do n=$((n + 1)); if [ $n -gt 100 ]; then '
             f'echo "tutti: "{name}" is being claimed by someone else right now: try again in a minute"; exit 3; fi; sleep 0.1; done; ')
-    return (f'{release_script(device)} > /dev/null; '   # left-behind runs and lapsed leases are cleared first
-            f'mkdir -p {u}; {take}others=$(ls -A {u} | grep -vx "$(basename {claim})" | tr "\\n" " "); '
+    state_error = f'echo "tutti: cannot read the lease state for "{name}": check the device state directory"; exit 3'
+    return (f'mkdir -p {u} || {{ {state_error}; }}; {take}{release_script(device)} > /dev/null; '
+            f'users=$(ls -A {u}) || {{ rmdir {lock}; {state_error}; }}; '
+            f'others=$(printf "%s\\n" "$users" | grep -Fvx -- "$(basename {claim})" | tr "\\n" " "); '
             f'if [ -n "$others" ]; then rmdir {lock}; echo "tutti: "{name}" is in use by $others: try again when it is free"; exit 3; fi; '
-            f'echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; rmdir {lock}; '
+            f'if ! echo $(( $(date +%s) + {int(minutes) * 60} )) > {claim}; then '
+            f'rmdir {lock}; echo "tutti: cannot record the lease for "{name}": check the device state directory"; exit 3; fi; '
+            f'rmdir {lock}; '
             f'{prep_script(device) or ":"}; {unlock(device)}; {awake}'
             f'{addr}echo SERIAL={q(str(device["serial"]))}; echo "tutti: "{name}" leased to "{q(str(who))}" for {int(minutes)} min"')
 
@@ -322,9 +326,9 @@ def person_watch(device):
     """A background loop that notices a person: `getevent` sees only physical touches and keys (the test's own taps and
     Tutti's keep-awake key are injected and never reach it), and each one writes its time to person_path."""
     p = person_path(device)
-    one = f'{_adb(device).replace("timeout 20 ", "timeout 30 ")} getevent -qc 1 2>/dev/null | grep -q .'
-    loop = f'while :; do if {one}; then date +%s > {p}; sleep 1; fi; done'
-    return f'mkdir -p "$(dirname {p})"; {{ {loop} & }}; '
+    one = f'{_adb(device).replace("timeout 20 ", "timeout --foreground 30 ")} getevent -qc 1 2>/dev/null | grep -q .'
+    loop = f'while :; do if {one}; then date +%s > {p}; fi; sleep 1; done'
+    return f'mkdir -p "$(dirname {p})"; setsid bash -c {shlex.quote(loop)} & watchers="$watchers $!"; '
 
 
 def person_recent(device):

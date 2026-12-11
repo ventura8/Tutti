@@ -275,6 +275,17 @@ def external_lock(device):
     return path.replace('{serial}', str(device['serial'])) if path else ''
 
 
+def _session_release(found, locks, files, users):
+    from . import prep
+
+    # Each touch watcher has its own process group, including its adb pipeline.
+    watch_stop = ('for j in $watchers; do kill -- -"$j" 2>/dev/null || kill "$j" 2>/dev/null || :; '
+                  'wait "$j" 2>/dev/null || :; done')
+    stop = 'for j in $(jobs -p); do c=$(pgrep -P "$j"); kill "$j" 2>/dev/null; [ -n "$c" ] && kill $c 2>/dev/null; done'
+    restore = (prep.release_script(d, p, stale) for d, (p, stale) in zip(found, locks, strict=True))
+    return '; '.join(x for x in (watch_stop, stop, f'rm -f {users}', f'rm -f {files}' if files else '', *restore) if x)
+
+
 def external_wrap(found, command, who='tutti'):
     """`command` as a device session (docs/DISPATCH.md, *Prep and restore*). It waits while another tool's lock file
     (devices.<d>.external_lock) is fresher than external_lock_stale_minutes (30), then takes it ("<who> <time>") and
@@ -295,11 +306,7 @@ def external_wrap(found, command, who='tutti'):
     register = ''.join(f'mkdir -p {prep.users_path(d)} && ' for d in found) + f'touch {users} && '
     refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
     awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in found)
-    # each background loop and its waiting `sleep` child: a loop killed alone left its sleep behind for a minute
-    # the loop first (else it goes on to its next key), then the children it had: listed before, by exact pid
-    stop = 'for j in $(jobs -p); do c=$(pgrep -P "$j"); kill "$j" 2>/dev/null; [ -n "$c" ] && kill $c 2>/dev/null; done'
-    release = '; '.join(x for x in (stop, f'rm -f {users}', f'rm -f {files}' if have else '',
-                                     *(prep.release_script(d, p, stale) for d, (p, stale) in zip(found, locks, strict=True))) if x)
+    release = _session_release(found, locks, files, users)
     setup = prep.scripts(found)[0]
     wake = '; '.join(prep.unlock(d) for d in found)
     watch = ''.join(prep.person_watch(d) for d in found)
@@ -312,7 +319,8 @@ def external_wrap(found, command, who='tutti'):
     if refused:   # the run's own command line names a command its device class forbids: it never starts
         return f'echo {shlex.quote(refused)}; exit 5'
     command = devclass.export(found) + command
-    return (f'{waits}{take}{register}trap {shlex.quote(release)} EXIT && {setup + "; " if setup else ""}{wake}; {watch}{awake}'
+    return (f'watchers=; {waits}{take}{register}trap {shlex.quote(release)} EXIT && '
+            f'{setup + "; " if setup else ""}{wake}; {watch}{awake}'
             f'echo \'tutti: device ready\'; setsid bash -c {shlex.quote(command)} & cmd=$!; {guard}wait $cmd; exit $?')
 
 

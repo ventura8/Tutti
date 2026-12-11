@@ -78,15 +78,15 @@ def write_state(cfg, data):
     telemetry.write_json(path_of(cfg), data)
 
 
-def switch(cfg, name):
+def switch(cfg, name, *, independent=False):
     """A switch: false in the config always wins (the admin's off); else the state folder's (a config the dashboard
-    cannot write) over the config's. Every switch is off while `enabled` is."""
+    cannot write) over the config's. An independent consumer may read a switch without the AI assist master switch."""
     def one(k):
         if (cfg.get('_ai_assist_file') or {}).get(k) is False:   # written in the file, not a default
             return False
         v = (read_state(cfg).get('switches') or {}).get(k)
         return bool(settings(cfg)[k]) if v is None else bool(v)
-    return one('enabled') and (name == 'enabled' or one(name))
+    return (independent or one('enabled')) and (name == 'enabled' or one(name))
 
 
 def may_send_online(cfg, kind):
@@ -565,6 +565,8 @@ def decisions(cfg, ask, now=None):
 
 def tick(cfg, now=None, ask=None, store=None):
     """One round when due (every_hours): self-analysis, decisions, auto-tuning. Nothing at all while AI assist is off."""
+    from . import improve
+
     if not switch(cfg, 'enabled'):
         return []
     now, ask = now or time.time(), ask or ask_local
@@ -580,7 +582,8 @@ def tick(cfg, now=None, ask=None, store=None):
         lines += triage.draft_missing(cfg)
     st = read_state(cfg)
     st.update(last_round=now, skipped=skipped)
-    events += lines + tune(cfg, st, rule_tunes(cfg, summary) + ai_tunes, summary, now, store)
+    tunes = improve.legacy_tunes(cfg, rule_tunes(cfg, summary) + ai_tunes)
+    events += lines + tune(cfg, st, tunes, summary, now, store)
     write_state(cfg, st)
     return events
 

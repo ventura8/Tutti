@@ -223,8 +223,9 @@ Every device run is a device session (`devices.external_wrap`, `tutti/prep.py`).
    The loop stops with the run.
 4. **The start check.** `tutti: device ready` is printed; within 2 minutes the run must show a test running (the
    suite's `started` pattern, else any output after the marker), or it is stopped and queued again.
-5. **Release only when every user is done.** When the run ends, however it ends, the keep-awake loop stops and its lock
-   file and registration go. The device is released only when no Tutti run, no claim (`tutti devices claim`) and no fresh
+5. **Release only when every user is done.** When the run ends, its keep-awake loop and physical-touch watcher stop,
+   including the watcher's adb subprocess. Its lock file and registration go. The device is released only when no
+   Tutti run, no claim (`tutti devices claim`) and no fresh
    lock file of another tool is left. Then exactly the saved values come back (a setting that was unset is deleted
    again): phones and tablets sleep again, a TV gets its screensaver and sleep timers back and turns itself off. The
    output says `tutti: device released <d>`, the dashboard's Keep busy events say it is free, and a line goes to

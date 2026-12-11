@@ -4,8 +4,8 @@ The pending-work model: a project declares its test suites (`projects.<p>.tests`
 (an Android device, a machine) and how it shards. Pending work is every shard not passed on the project's latest commit,
 the failed shards with retries left and, for workers, the queued backlog tasks. The dispatcher pulls a pending shard to
 every free compatible target on each tick (the dashboard's probe round) and whenever a shard ends; a run holds a lease with
-a heartbeat, so a run that crashed frees its target. The idle watchdog warns when a target sits idle for more than
-`dispatch.idle_minutes` while compatible work waits, and says what it does about it: dispatching, or what blocks it.
+a heartbeat, so a run that crashed frees its target. An **Idle with work** event is logged when a target sits idle for
+more than `dispatch.idle_minutes` while compatible work waits, or when starting eligible work fails.
 
 A test run changes no code, so a project that is read-only for Tutti still gets test runs; the results stay in the state
 folder (`tutti dispatch status`, the dashboard), never in a commit. Pure planning here; spawning and the run wrapper at the end."""
@@ -156,6 +156,7 @@ def read_state(cfg):
         data.setdefault(k, {})
     data.setdefault('warnings', [])
     data.setdefault('events', [])
+    data.setdefault('idle_events', [])
     return data
 
 
@@ -175,6 +176,13 @@ def locked(cfg):
 
 def event(st, now, text):
     st['events'] = ([{'at': now, 'text': text}] + st['events'])[:50]
+
+
+def idle_event(st, now, target, reason, detail):
+    text = f'Idle with work on {target}: {detail}'
+    row = {'at': now, 'target': target, 'reason': reason, 'text': text}
+    st['idle_events'] = ([row] + st.get('idle_events', []))[:500]
+    event(st, now, text)
 
 
 # ---- the pending-work model
@@ -273,14 +281,18 @@ def _absent(t, gone):
     return t
 
 
-def blocked_by(cfg, target, work, on, quiet):
+def target_block(target, on, quiet):
     if not on:
         return OFF
     if target['blocked']:
         return target['blocked']
-    quiet = quiet(target) if callable(quiet) else quiet   # a machine's quiet hours are in its own zone
-    if quiet:
-        return quiet
+    return quiet(target) if callable(quiet) else quiet   # a machine's quiet hours are in its own zone
+
+
+def blocked_by(cfg, target, work, on, quiet):
+    why = target_block(target, on, quiet)
+    if why:
+        return why
     refused = [light_refused(cfg, target, w) or w.get('wait') for w in work]
     return refused[0] if all(refused) else ''
 
@@ -323,9 +335,11 @@ def ready_work(cfg, t, work, free, taken):
 def choices(cfg, t, pend, place, taken, free, on, quiet, best=0):
     """(the shards this target may start now, why it is blocked or ''); (None, '') when it has nothing to do (busy, or no
     compatible work). By measured power (tutti/power.py): a strong machine takes heavy shards first, a weak one light ones."""
+    if t['busy'] or t['id'] in taken:
+        return None, ''
     work, why = staying(cfg, t, [w for w in pend if compatible(t, w) and not dedicated_refuses(cfg, t, w)
                                  and (w['project'], w['key']) not in taken], place)
-    if not why and (t['busy'] or not work or t['id'] in taken):
+    if not why and not work:
         return None, ''
     why = why or blocked_by(cfg, t, work, on, quiet)
     if why:
@@ -345,22 +359,31 @@ def plan(cfg, st, tgts, pend, on, quiet='', place=None):
     running = {}
     for lease in st['leases'].values():
         running[lease['project']] = running.get(lease['project'], 0) + 1
-    free = {t['id'] for t in tgts if not t['busy'] and not t['blocked']}
+    free = {t['id'] for t in tgts if not t['busy'] and not target_block(t, on, quiet)}
     # the strongest machine Tutti may use (busy or free): a machine under half of it is weak (tutti/power.py)
     best = max([float(t.get('power') or 0) for t in tgts if t['kind'] == 'machine' and not t['blocked']] or [0])
-    for t in tgts:
+    for index, t in enumerate(tgts):
         ready, why = choices(cfg, t, pend, place, taken, free, on, quiet, best)
         if ready is None:
             continue
         if why:
             out['blocked'][t['id']] = why
             continue
-        w = pick(cfg, ready, running)
+        peers = (choices(cfg, peer, pend, place, taken, free, on, quiet, best)[0] for peer in tgts[index + 1:])
+        w = pick(cfg, leave_sole_choices(ready, peers), running)
         taken |= {(w['project'], w['key']), t['id'], *(f'device:{n}' for n in w.get('holds') or [])}
         running[w['project']] = running.get(w['project'], 0) + 1
         t['why'] = power.pick_why(t, w, best)
         out['assign'].append((t, w))
     return out
+
+
+def leave_sole_choices(ready, peer_choices):
+    """Prefer a shard that another target does not depend on as its only choice."""
+    if len(ready) == 1:
+        return ready
+    sole = {(work[0]['project'], work[0]['key']) for work in peer_choices if work and len(work) == 1}
+    return [w for w in ready if (w['project'], w['key']) not in sole] or ready
 
 
 def describe(cfg, work):
@@ -387,36 +410,47 @@ def fix_for(target, why):
     return {'action': 'dispatch_now', 'label': 'Check again now'}
 
 
-def watch(cfg, st, tgts, pend, p, now, worker_rows=()):
-    """The idle watchdog: a target idle past dispatch.idle_minutes while compatible work waits gets a warning row, a log
-    line and one telemetry event per idle stretch. Targets that are busy or have nothing to do are not idle."""
+def watch(cfg, st, tgts, pend, p, now, worker_rows=(), failed=None):
+    """Explain blocked work after the idle threshold and report failed launches immediately."""
     limit = float((cfg.get('dispatch') or {}).get('idle_minutes', 5)) * 60
     sent = {a[0]['id'] for a in p['assign']}
+    sent.update(f'device:{n}' for _, w in p['assign'] for n in w.get('holds') or [])
     warnings = []
+    failed = failed or {}
     for t in [*tgts, *worker_rows]:
         work = t.get('work') or [w for w in pend if compatible(t, w)]
-        if t['busy'] or t.get('absent') or not work or t['id'] in sent:   # away or asleep is not idle
+        tid = t['id']
+        waiting = tid in p['blocked'] or tid in failed or bool(t.get('work'))
+        if t['busy'] or t.get('absent') or not work or not waiting or tid in sent:
             st['idle'].pop(t['id'], None)
             st['warned'].pop(t['id'], None)
             continue
         since = st['idle'].setdefault(t['id'], now)
-        if now - since < limit:
+        if tid not in failed and now - since < limit:
             continue
-        why = t.get('why') or p['blocked'].get(t['id']) or ''
+        why = failed.get(tid) or t.get('why') or p['blocked'].get(tid) or ''
         what = t.get('what') or describe(cfg, work)
         minutes = int((now - since) // 60)
         from .devicecard import plain_minutes
         text = f'Idle for {plain_minutes(minutes)} while {what}: ' + (f'blocked by {why}' if why else 'dispatching')
-        warnings.append({'target': t['id'], 'kind': t['kind'], 'name': t['name'], 'minutes': minutes, 'pending': len(work), 'what': what,
-                         'state': 'blocked' if why else 'dispatching', 'reason': why, 'text': text,
+        warnings.append({'target': t['id'], 'kind': t['kind'], 'name': t['name'], 'minutes': minutes, 'pending': len(work),
+                         'what': what, 'state': 'blocked' if why else 'dispatching', 'reason': why, 'text': text,
                          'fix': fix_for(t, why) if why else None})
-        if t['id'] not in st['warned']:
-            st['warned'][t['id']] = now
-            event(st, now, text)
+        if tid in failed:
+            idle_event(st, now, tid, 'launch_failed', text)
             telemetry.record('feature', 'dispatch.idle', target_kind=t['kind'], minutes=minutes, pending=len(work),
-                             outcome='blocked' if why else 'dispatching')
-    st['warnings'] = warnings
+                             reason='launch_failed', outcome='blocked')
+        elif tid not in st['warned']:
+            event(st, now, text)
+        st['warned'].setdefault(tid, now)
     return warnings
+
+
+def quiet_check(cfg, now, low):
+    """Callable for plan(): full-disk or quiet-hours reason, or '' when a target may start work."""
+    def quiet(t):
+        return low[0] if low else quiet_now(cfg, now, t.get('zone') or '')
+    return quiet
 
 
 # ---- workers: queued backlog tasks and a ladder step with room
@@ -626,6 +660,37 @@ def start(cfg, st, target, w, now, spawn=subprocess.Popen):
     return lid
 
 
+def start_assigned(cfg, st, p, now, spawn):
+    failed, started = {}, []
+    for t, w in p['assign']:
+        try:
+            start(cfg, st, t, w, now, spawn)
+        except OSError as e:
+            failed[t['id']] = f'could not start {w["key"]} ({e}): dispatch will try another eligible target or retry next tick'
+        else:
+            started.append((t, w))
+    p['assign'] = started
+    return failed
+
+
+def launch_round(cfg, st, tgts, pend, on, quiet, place, now, spawn):
+    """Replan failed launches on other eligible targets without retrying a failed target in this tick."""
+    started, failed = [], {}
+    while True:
+        p = plan(cfg, st, tgts, pend, on, quiet, place)
+        missed = start_assigned(cfg, st, p, now, spawn)
+        started.extend(p['assign'])
+        if not missed:
+            return {'assign': started, 'blocked': p['blocked']}, failed
+        failed.update(missed)
+        used = {t['id'] for t, _ in started}
+        used.update(f'device:{n}' for _, w in started for n in w.get('holds') or [])
+        done = {(w['project'], w['key']) for _, w in started}
+        # Keep unavailable targets in the plan so their power and device holds are still accounted for.
+        tgts = [{**t, 'busy': True} if t['id'] in used or t['id'] in failed else t for t in tgts]
+        pend = [w for w in pend if (w['project'], w['key']) not in done]
+
+
 def quiet_now(cfg, now, zone=''):
     """Why nothing new starts now ('' when it may): dispatch.quiet_hours, read in `zone` (a remote machine's own, read over
     its ssh) or this computer's (time.zone), daylight saving included."""
@@ -689,18 +754,12 @@ def tick(cfg, devices_rows, machine_rows, accounts=None, now=None, is_alive=None
                 t['roles'] = (mroles if t['kind'] == 'machine' else droles).get(t['name'], [])
         from . import diskroom
         low = diskroom.problems(cfg) if '_disk' not in cfg else cfg['_disk']   # a full disk: nothing new starts, as in quiet hours
-        p = plan(cfg, st, tgts, pend, on, lambda t: low[0] if low else quiet_now(cfg, now, t.get('zone') or ''),
-                 presence.placement(cfg, pst, now))
+        quiet, place = quiet_check(cfg, now, low), presence.placement(cfg, pst, now)
         for line in presence_io(cfg, pst, now, waiting_since(st, [t for t in tgts if t.get('absent')], pend)):
             event(st, now, line)
         kept = [w for w in st['warnings'] if w['kind'] == 'worker'] if accounts is None else []
-        watch(cfg, st, tgts, pend, p, now, rows)
-        st['warnings'] += kept   # a round without the accounts' readings (a run that ended) keeps the workers' rows
-        for t, w in p['assign']:
-            try:
-                start(cfg, st, t, w, now, spawn)
-            except OSError as e:
-                event(st, now, f'{w["project"]} {w["key"]} could not start on {t["id"]} ({e}): it stays queued')
+        p, failed = launch_round(cfg, st, tgts, pend, on, quiet, place, now, spawn)
+        st['warnings'] = watch(cfg, st, tgts, pend, p, now, rows, failed) + kept
         st['last'] = {'at': now, 'on': on, 'sent': len(p['assign']), 'pending': len(pend), 'blocked': p['blocked']}
         for project in touched & set(st['projects']):   # the results where the project's own sessions read them (projects.<p>.report)
             shards.write_report(cfg, project, st['projects'][project], now)
@@ -1044,7 +1103,7 @@ def view(cfg, now=None):
     projects.sort(key=lambda x: (x['priority'], x['name']))
     return {'enabled': s.get('enabled', True) is not False, 'idle_minutes': s.get('idle_minutes', 5), 'projects': projects,
             'warnings': st['warnings'], 'reroute': st.get('reroute', []), 'leases': list(st['leases'].values()),
-            'events': st['events'][:10], 'last': st.get('last'),
+            'events': st['events'][:10], 'idle_events': st['idle_events'][:5], 'last': st.get('last'),
             'suites': len(suites(cfg)), 'at': now}
 
 

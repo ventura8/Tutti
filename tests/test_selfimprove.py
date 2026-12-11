@@ -9,7 +9,7 @@ import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
-from tutti import backlog, cli, config, scouts, selfimprove, telemetry, triage
+from tutti import backlog, cli, config, dispatch, scouts, selfimprove, telemetry, triage
 
 NOW = 1_800_000_000.0
 GREEN = [{'conclusion': 'SUCCESS', 'name': 'ci'}, {'conclusion': 'SUCCESS', 'name': 'SonarCloud'}]
@@ -131,11 +131,12 @@ class Analysis(Base):
     def summary(self):
         return {'crashes': [{'where': 'KeyError in main', 'count': 2}], 'most_failing': [{'name': 'ship', 'failed': 4, 'runs': 5},
                 {'name': 'run', 'failed': 1, 'runs': 9}], 'stalls': [{'cause': 'run', 'count': 3}],
-                'wasted': [{'who': 'agy', 'runs': 1, 'minutes': 3}]}
+                'wasted': [{'who': 'agy', 'runs': 1, 'minutes': 3}],
+                'idle_with_work': [{'reason': 'launch_failed', 'count': 3}, {'reason': 'once', 'count': 1}]}
 
     def test_insights_become_candidates_over_the_thresholds(self):
         sigs = [c['sig'] for c in selfimprove.candidates(self.summary(), 3)]
-        self.assertEqual(sigs, ['crash:KeyError in main', 'failing:ship', 'stall:run'])
+        self.assertEqual(sigs, ['crash:KeyError in main', 'failing:ship', 'stall:run', 'idle:launch_failed'])
 
     def test_tasks_are_deduped_and_rate_limited(self):
         cfg = self.cfg(max_new_per_day=2)
@@ -155,6 +156,20 @@ class Analysis(Base):
             telemetry.record('command', 'ship', rc=1, outcome='failed')
         self.assertEqual(len(selfimprove.analyse(cfg, telemetry.time.time())), 1)
         self.assertEqual(selfimprove.analyse(cfg, telemetry.time.time()), [])
+
+    def test_recent_dispatch_failures_queue_a_fix_with_telemetry_off(self):
+        cfg = self.cfg(min_count=2, auto_accept=True)
+        telemetry.configure(self.state, cfg, 'x', env={'TUTTI_TELEMETRY': 'off'})
+        self.addCleanup(telemetry.unconfigure)
+        with dispatch.locked(cfg) as st:
+            dispatch.idle_event(st, NOW - 8 * 86400, 'machine:pc', 'launch_failed', 'old launch failure')
+            dispatch.idle_event(st, NOW - 30, 'machine:pc', 'launch_failed', 'could not start shard')
+        self.assertEqual(selfimprove.analyse(cfg, NOW), [])
+        with dispatch.locked(cfg) as st:
+            dispatch.idle_event(st, NOW, 'device:phone', 'launch_failed', 'could not start shard')
+        self.assertEqual(len(selfimprove.analyse(cfg, NOW + 86400)), 1)
+        self.assertEqual(selfimprove.analyse(cfg, NOW + 2 * 86400), [])
+        self.assertEqual([(t['sig'], t['status']) for t in backlog.load(cfg)['tasks']], [('idle:launch_failed', 'queued')])
 
     def test_the_switch_turns_the_round_off(self):
         cfg = self.cfg()

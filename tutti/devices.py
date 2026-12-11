@@ -283,7 +283,7 @@ def external_wrap(found, command, who='tutti'):
     clock of the 2-minute start check). When the command ends, however it ends: the keep-awake loop stops, the lock file
     and this run's registration go, and each device is released only when no other user is left (tutti/prep.py
     release_script: then its own values come back and `tutti: device released <name>` is printed)."""
-    from . import prep
+    from . import prep, procs
     locks = [(external_lock(d), int(float(d.get('external_lock_stale_minutes', EXTERNAL_STALE_MINUTES)) * 60)) for d in found]
     have = [(p, stale) for p, stale in locks if p]
     waits = ''.join(
@@ -294,7 +294,8 @@ def external_wrap(found, command, who='tutti'):
     users = ' '.join(f'{prep.users_path(d)}/run-$$' for d in found)
     register = ''.join(f'mkdir -p {prep.users_path(d)} && ' for d in found) + f'touch {users} && '
     refresh = f'{{ while :; do touch {files} 2>/dev/null; sleep 60; done & }}; ' if have else ''   # the lock stays fresh
-    awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in found)
+    watched = found if procs.daemons_allowed() else ()
+    awake = refresh + ''.join(f'{{ {prep.keep_awake(d)} & }}; ' for d in watched)
     # each background loop and its waiting `sleep` child: a loop killed alone left its sleep behind for a minute
     # the loop first (else it goes on to its next key), then the children it had: listed before, by exact pid
     stop = 'for j in $(jobs -p); do c=$(pgrep -P "$j"); kill "$j" 2>/dev/null; [ -n "$c" ] && kill $c 2>/dev/null; done'
@@ -302,7 +303,7 @@ def external_wrap(found, command, who='tutti'):
                                      *(prep.release_script(d, p, stale) for d, (p, stale) in zip(found, locks, strict=True))) if x)
     setup = prep.scripts(found)[0]
     wake = '; '.join(prep.unlock(d) for d in found)
-    watch = ''.join(prep.person_watch(d) for d in found)
+    watch = ''.join(prep.person_watch(d) for d in watched)
     used = ' || '.join(prep.person_recent(d) for d in found)
     # a person picks the device up: the run ends cleanly and its shard is queued again (shards.PERSON), nothing undone
     guard = (f'while kill -0 $cmd 2>/dev/null; do if {used}; then echo "{PERSON_LINE}"; kill -TERM -- -$cmd 2>/dev/null; '

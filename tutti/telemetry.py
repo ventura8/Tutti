@@ -146,7 +146,9 @@ def sending(folder):
     if not folder:
         return False
     try:
-        stamp = os.stat(os.path.join(folder, CONSENT)).st_mtime_ns
+        info = os.stat(os.path.join(folder, CONSENT))
+        # Consent writes replace the file. On coarse clocks both versions can have the same timestamp.
+        stamp = (info.st_ino, info.st_mtime_ns)
     except OSError:
         stamp = None
     hit = _consent_cache.get(folder)

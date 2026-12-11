@@ -107,10 +107,11 @@ adb disconnect <ADDR>
 ssh nuc tutti devices release googletv --who roradio                # its own settings come back when it was the last user
 ```
 
-The claim is exclusive (another claim or run gets exit 3 with who holds it; two claims at the same moment take a lock,
-so only one wins), preps the device (its own values saved once), wakes it and keeps it awake while the lease lasts (one
-keep-awake loop per device, its pid in `~/.tutti/devices/<name>/awake.pid`), and ends by itself at `--minutes` (1 or
-more) if the requester never releases it: the loop then puts the device's own settings back at once. Where Tutti and
+The claim is exclusive (another claim or run gets exit 3 with who holds it). The device host uses `flock` to serialize
+claim cleanup and creation, and a claim that cannot be saved exits 3. A successful claim saves the device's settings once,
+then wakes the device and keeps it awake for the lease. One keep-awake loop per device records its PID in
+`~/.tutti/devices/<name>/awake.pid`. If the requester never releases the lease, the loop restores the settings when
+`--minutes` elapses. Where Tutti and
 its config are on the requester's computer, one command does all four steps:
 `tutti devices lease googletv --who roradio -- <command ...>` (ANDROID_SERIAL set to the address). It stops with the
 reason, and releases the claim, when the device's wireless address is not found or `adb connect` fails.

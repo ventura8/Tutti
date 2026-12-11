@@ -226,6 +226,15 @@ class Crashes(Base):
         telemetry.capture_exception(*self.crash_info())
         self.assertEqual(telemetry.status(self.folder)['queued'], 2)   # the event and its usage record
 
+    def test_consent_replacement_is_seen_even_with_an_unchanged_timestamp(self):
+        path = os.path.join(self.folder, telemetry.CONSENT)
+        telemetry.set_consent(self.folder, True)
+        os.utime(path, (1, 1))
+        self.assertTrue(telemetry.sending(self.folder))
+        telemetry.set_consent(self.folder, False)
+        os.utime(path, (1, 1))
+        self.assertFalse(telemetry.sending(self.folder))
+
     def crash_info(self):
         try:
             raise KeyError('x')

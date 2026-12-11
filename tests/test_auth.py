@@ -849,7 +849,9 @@ class CliTest(unittest.TestCase):
         users = auth.Users(config.state_dir(self.cfg))
         users.sign_in({'sub': 'a', 'email': 'a@example.com', 'name': 'A'})
         users.sign_in({'sub': 'b', 'email': 'B@example.com', 'name': 'B'})
+        stamp = os.stat(users.path)
         self.assertEqual(self.run_auth('promote', email='b@example.com')[0], 0)
+        os.utime(users.path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))   # two atomic writes on a coarse clock
         self.assertEqual(users.get('b')['role'], 'admin')
         self.assertEqual(self.run_auth('promote', email='nobody@example.com')[0], 2)
         self.assertEqual(self.run_auth('reset-admin')[0], 2)

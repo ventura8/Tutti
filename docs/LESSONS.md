@@ -2,6 +2,16 @@
 
 Each entry: what happened, why, and the rule it left behind. Add a lesson in the same change that fixes its cause.
 
+## A generated self-test task used guidance as its acceptance command
+
+The browser self-test put replay instructions in the backlog's `check` field. Autopilot executes that field in a shell.
+Generated tasks use a fixed repository check command and put the sanitized replay case and repair instructions in their notes.
+
+## Device lease success needs a persisted claim
+
+Concurrent requests could report success without proving that only one claim was saved. Hold a file-descriptor lock
+across expired-claim cleanup, the availability check, and the claim write. Report a failed write as a refused claim.
+
 ## Untrusted text reached a command by a side door (security audit, 2026-11)
 
 **What happened.** After a scout's `check:` stopped being run, the audit (docs/SECURITY-AUDIT-2026-11.md) found siblings:

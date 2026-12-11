@@ -196,19 +196,34 @@ class LeaseTest(Base):
         self.assertFalse(os.path.exists(self.claim()))
 
     def test_two_requesters_at_once_get_one_lease(self):
-        self.fast()
+        ready = threading.Barrier(2)
         out = {}
-        threads = [threading.Thread(target=lambda w=w: out.__setitem__(w, self.bash(prep.lease_script(self.d, self.claim(w), 60, w))))
-                   for w in ('a', 'b')]
+        with mock.patch.dict(os.environ, {'TUTTI_NO_DAEMONS': '1'}):
+            scripts = {who: prep.lease_script(self.d, self.claim(who), 60, who) for who in ('a', 'b')}
+
+        def claim(who):
+            ready.wait(timeout=5)
+            out[who] = self.bash(scripts[who])
+
+        threads = [threading.Thread(target=claim, args=(who,)) for who in scripts]
         for t in threads:
             t.start()
         for t in threads:
             t.join()
         self.assertEqual(sorted(r.returncode for r in out.values()), [0, 3])
-        for w in ('a', 'b'):
-            if os.path.exists(self.claim(w)):
-                os.remove(self.claim(w))
+        winner, = (who for who, result in out.items() if result.returncode == 0)
+        loser, = (who for who in out if who != winner)
+        self.assertIn(f'in use by claim-{winner}', out[loser].stdout)
+        self.assertEqual(os.listdir(os.path.dirname(self.claim(winner))), [f'claim-{winner}'])
+        os.remove(self.claim(winner))
         self.bash(prep.release_script(self.d))
+
+    def test_a_claim_that_cannot_be_saved_is_refused(self):
+        os.makedirs(self.claim())
+        result = self.bash(prep.lease_script(self.d, self.claim(), 60, 'roradio'))
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('claim could not be saved', result.stdout)
+        self.assertNotIn('leased to', result.stdout)
 
 
 class PersonTest(Base):
@@ -324,7 +339,9 @@ class KeepAwakeTest(Base):
         old = prep.KEEP_AWAKE_SECONDS
         prep.KEEP_AWAKE_SECONDS = 0.2
         self.addCleanup(setattr, prep, 'KEEP_AWAKE_SECONDS', old)
-        self.bash(devices.external_wrap([{**self.d, 'prep_defaults': False}], 'sleep 1.2'))
+        with mock.patch.dict(os.environ, {'TUTTI_NO_DAEMONS': ''}):
+            script = devices.external_wrap([{**self.d, 'prep_defaults': False}], 'sleep 1.2')
+        self.bash(script)
         during = [x for x in self.log() if x.startswith('key KEYCODE_UNKNOWN')]
         self.assertGreaterEqual(len(during), 3)
         time.sleep(0.8)

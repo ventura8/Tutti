@@ -6,6 +6,17 @@ The format follows Keep a Changelog; versions follow Semantic Versioning.
 a fix raises the patch (0.N.P+1). Many agents release at once: take the next free number when you merge, not when you
 start (look at `git tag -l 'v0.*'` and the open pull requests), and rename your entry here if another release took it.
 
+## [Unreleased]
+
+### Added
+- Run a read-only browser self-test daily and after dashboard restarts. The Self-test card shows live failures against
+  the mock browser contract. Each failure generates a sanitized replay case that the backlog task runs in its mock browser check.
+
+### Fixed
+- Detect auth and telemetry changes when successive writes share a timestamp. Serialize expired-claim cleanup with
+  granting device leases. The check suite explicitly enables the fake keep-awake loop where tested, stops both
+  bridge test processes, and skips rsync integration tests on workers without rsync.
+
 ## [0.23.6] - 2026-11-16
 
 ### Fixed
